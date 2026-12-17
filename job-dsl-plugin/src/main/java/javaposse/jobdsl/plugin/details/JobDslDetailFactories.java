@@ -69,9 +69,6 @@ public final class JobDslDetailFactories {
                             Messages.SeedJobDetail_TemplateJob(templateJob.getFullDisplayName()),
                             "/" + templateJob.getUrl()));
                 }
-                if (seed.isConfigChanged()) {
-                    details.add(new ConfigChangedDetail(target));
-                }
             }
             GeneratedJobsAction jobs = target.getAction(GeneratedJobsAction.class);
             if (jobs != null) {
