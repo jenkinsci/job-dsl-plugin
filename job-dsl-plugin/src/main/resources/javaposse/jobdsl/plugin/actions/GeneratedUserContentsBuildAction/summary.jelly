@@ -1,7 +1,9 @@
 <?jelly escape-by-default='true'?>
-<j:jelly xmlns:j="jelly:core" xmlns:t="/lib/hudson">
+<j:jelly xmlns:j="jelly:core" xmlns:t="/lib/hudson" xmlns:l="/lib/layout">
+    <!-- the new build page shows these as details -->
+    <l:userExperimentalFlag var="newBuildPage" flagClassName="jenkins.model.experimentalflags.NewBuildPageUserExperimentalFlag"/>
     <j:set var="allUserContents" value="${it.modifiedObjects}"/>
-    <j:if test="${!allUserContents.isEmpty()}">
+    <j:if test="${!newBuildPage and !allUserContents.isEmpty()}">
         <t:summary icon="symbol-directory plugin-job-dsl">
             Generated User Content:
             <ul class="folderList">
