@@ -1,7 +1,9 @@
 <?jelly escape-by-default='true'?>
-<j:jelly xmlns:j="jelly:core" xmlns:t="/lib/hudson">
+<j:jelly xmlns:j="jelly:core" xmlns:t="/lib/hudson" xmlns:l="/lib/layout">
+    <!-- the new job page shows these as details -->
+    <l:userExperimentalFlag var="newJobPage" flagClassName="jenkins.model.experimentalflags.NewJobPageUserExperimentalFlag"/>
     <j:set var="allFolders" value="${it.items}"/>
-    <j:if test="${!allFolders.isEmpty()}">
+    <j:if test="${!newJobPage and !allFolders.isEmpty()}">
         <table style="margin-top: 1em; margin-left:1em;">
             <t:summary icon="symbol-directory plugin-job-dsl">
                 Generated Items:

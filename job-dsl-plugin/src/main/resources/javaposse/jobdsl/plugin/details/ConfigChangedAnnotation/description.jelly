@@ -1,0 +1,9 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core">
+    <p>
+        <j:choose>
+            <j:when test="${it.seedJob != null}">${%description(it.seedJob.fullDisplayName)}</j:when>
+            <j:otherwise>${%descriptionWithoutSeed}</j:otherwise>
+        </j:choose>
+    </p>
+</j:jelly>
