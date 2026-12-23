@@ -63,6 +63,7 @@ import TreeView from '../views/TreeView.js';
                 }
             }.bind(this));
 
+            $('.detail-wrapper').on('click', '.expand-closure, .expand-level', this.onExpandClick.bind(this));
             $('.search-input').keyup(this.onSearch.bind(this));
             $('.clear-search').click(function(event) {
                 event.preventDefault();
@@ -233,12 +234,24 @@ import TreeView from '../views/TreeView.js';
         },
 
         onExpandClick: function(e) {  // TODO move to view
-            e.preventDefault();
-            var $el = $(e.currentTarget);
+            var $target = $(e.currentTarget);
+            var $level = $target.closest('.context-view');
+            var $closures = $level.find('> .inline-context-methods > li > .expand-closure');
+
+            if ($target.hasClass('expand-level')) {
+                $closures.each((i, el) => this.expandClosure($(el)));
+                $target.remove();
+            } else {
+                this.expandClosure($target);
+                if ($closures.length === 1) {
+                    $level.children('.expand-level').remove();
+                }
+            }
+        },
+
+        expandClosure: function($el) {
             var path = $el.data('path');
             var index = $el.data('index');
-
-            $el.hide();
 
             var pathInfo = this.dsl.getPathInfo(path);
             var parentSignature = pathInfo.methodNode.signatures[index];
@@ -250,11 +263,9 @@ import TreeView from '../views/TreeView.js';
 
             var contextView = new ContextView({ signatures: signatures });
             var $contextHtml = contextView.render().$el;
-            $contextHtml.insertAfter($el);
+            $el.replaceWith($contextHtml);
 
             this.highlightCode($contextHtml.find('.highlight'));
-
-            $contextHtml.find('.expand-closure').click(this.onExpandClick.bind(this));
         },
 
         highlightCode: function($elements) {  // TODO move to view
