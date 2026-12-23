@@ -5,13 +5,24 @@ export default MnObject.extend({
     initialize: function() {
         var parsed = JSON.parse(localStorage.getItem('job-dsl-api-viewer')) || {};
         this.excludedPlugins = parsed.excludedPlugins || [];
+        this.showDeprecated = parsed.showDeprecated === true;
     },
 
     save: function() {
         localStorage.setItem('job-dsl-api-viewer', JSON.stringify({
-            excludedPlugins: this.excludedPlugins
+            excludedPlugins: this.excludedPlugins,
+            showDeprecated: this.showDeprecated
         }));
         this.trigger('change');
+    },
+
+    setShowDeprecated: function(showDeprecated) {
+        this.showDeprecated = showDeprecated;
+        this.save();
+    },
+
+    isVisible: function(item) {
+        return this.showDeprecated || !item.deprecated;
     },
 
     isPluginExcluded: function(name) {
