@@ -122,24 +122,24 @@ public final class JobDslDetailFactories {
     }
 
     private static Detail items(hudson.model.Actionable target, Iterable<Item> items) {
-        return new GeneratedObjectsDetail(
+        return new GeneratedObjectsDetail<>(
                 target,
                 () -> StreamSupport.stream(items.spliterator(), false)
                         .filter(item -> item.hasPermission(Item.READ))
-                        .map(RelatedItem::of)
                         .toList(),
+                RelatedItem::of,
                 size -> size == 1
                         ? Messages.GeneratedObjectsDetail_Items_One()
                         : Messages.GeneratedObjectsDetail_Items_Many(size));
     }
 
     private static Detail views(hudson.model.Actionable target, Iterable<View> views) {
-        return new GeneratedObjectsDetail(
+        return new GeneratedObjectsDetail<>(
                 target,
                 () -> StreamSupport.stream(views.spliterator(), false)
                         .filter(view -> view.hasPermission(View.READ))
-                        .map(view -> new RelatedItem(fullDisplayName(view), view.getUrl(), "symbol-view"))
                         .toList(),
+                view -> new RelatedItem(fullDisplayName(view), view.getUrl(), "symbol-view"),
                 size -> size == 1
                         ? Messages.GeneratedObjectsDetail_Views_One()
                         : Messages.GeneratedObjectsDetail_Views_Many(size));
@@ -151,24 +151,22 @@ public final class JobDslDetailFactories {
     }
 
     private static Detail configFiles(hudson.model.Actionable target, Collection<GeneratedConfigFile> configFiles) {
-        return new GeneratedObjectsDetail(
+        return new GeneratedObjectsDetail<>(
                 target,
-                () -> configFiles.stream()
-                        .map(file -> new RelatedItem(
-                                file.getName(), "configfiles/editConfig?id=" + file.getId(), "symbol-document-text"))
-                        .toList(),
+                () -> List.copyOf(configFiles),
+                file -> new RelatedItem(
+                        file.getName(), "configfiles/editConfig?id=" + file.getId(), "symbol-document-text"),
                 size -> size == 1
                         ? Messages.GeneratedObjectsDetail_ConfigFiles_One()
                         : Messages.GeneratedObjectsDetail_ConfigFiles_Many(size));
     }
 
     private static Detail userContents(hudson.model.Actionable target, Collection<GeneratedUserContent> userContents) {
-        return new GeneratedObjectsDetail(
+        return new GeneratedObjectsDetail<>(
                 target,
-                () -> userContents.stream()
-                        .map(content -> new RelatedItem(
-                                content.getPath(), "userContent/" + content.getPath(), "symbol-document-text"))
-                        .toList(),
+                () -> List.copyOf(userContents),
+                content ->
+                        new RelatedItem(content.getPath(), "userContent/" + content.getPath(), "symbol-document-text"),
                 size -> size == 1
                         ? Messages.GeneratedObjectsDetail_UserContents_One()
                         : Messages.GeneratedObjectsDetail_UserContents_Many(size));
