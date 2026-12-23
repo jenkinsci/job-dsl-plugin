@@ -43,6 +43,7 @@ class MavenContext extends AbstractContext {
 
     /**
      * Specifies the JVM options needed when launching Maven as an external process.
+     * If omitted, Maven inherits {@code MAVEN_OPTS} from the build environment.
      *
      * When specified multiple times, the options will be concatenated.
      *
