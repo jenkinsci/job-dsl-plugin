@@ -2,7 +2,7 @@
 <j:jelly xmlns:j="jelly:core" xmlns:t="/lib/hudson" xmlns:l="/lib/layout">
     <!-- the new job page shows these as details -->
     <l:userExperimentalFlag var="newJobPage" flagClassName="jenkins.model.experimentalflags.NewJobPageUserExperimentalFlag"/>
-    <j:set var="allViews" value="${it.views}"/>
+    <j:set var="allViews" value="${newJobPage ? null : it.views}"/>
     <j:if test="${!newJobPage and !allViews.isEmpty()}">
         <table style="margin-top: 1em; margin-left:1em;">
             <t:summary icon="symbol-directory plugin-job-dsl">
