@@ -251,6 +251,7 @@ class StepContextSpec extends Specification {
         mavenStep.name() == 'hudson.tasks.Maven'
         mavenStep.targets[0].value() == 'install'
         mavenStep.pom[0] == null
+        mavenStep.jvmOptions.isEmpty()
 
         when:
         context.maven('install', 'pom.xml') { mavenNode ->
@@ -335,6 +336,16 @@ class StepContextSpec extends Specification {
         1 * jobManagement.requireMinimumCoreVersion('2.12')
     }
 
+    def 'call maven method with explicitly empty JVM options'() {
+        when:
+        context.maven {
+            mavenOpts('')
+        }
+
+        then:
+        context.stepNodes[0].jvmOptions[0].value() == ''
+    }
+
     def 'call maven method with minimal context'() {
         when:
         context.maven {
@@ -345,9 +356,9 @@ class StepContextSpec extends Specification {
         context.stepNodes.size() == 1
         def mavenStep = context.stepNodes[0]
         mavenStep.name() == 'hudson.tasks.Maven'
-        mavenStep.children().size() == 4
+        mavenStep.children().size() == 3
         mavenStep.targets[0].value() == ''
-        mavenStep.jvmOptions[0].value() == ''
+        mavenStep.jvmOptions.isEmpty()
         mavenStep.usePrivateRepository[0].value() == false
         mavenStep.mavenName[0].value() == '(Default)'
     }
@@ -365,9 +376,9 @@ class StepContextSpec extends Specification {
         context.stepNodes.size() == 1
         def mavenStep = context.stepNodes[0]
         mavenStep.name() == 'hudson.tasks.Maven'
-        mavenStep.children().size() == 5
+        mavenStep.children().size() == 4
         mavenStep.targets[0].value() == ''
-        mavenStep.jvmOptions[0].value() == ''
+        mavenStep.jvmOptions.isEmpty()
         mavenStep.usePrivateRepository[0].value() == false
         mavenStep.mavenName[0].value() == '(Default)'
         mavenStep.injectBuildVariables[0].value() == true
@@ -385,9 +396,9 @@ class StepContextSpec extends Specification {
         then:
         with(context.stepNodes[0]) {
             name() == 'hudson.tasks.Maven'
-            children().size() == 5
+            children().size() == 4
             targets[0].value() == ''
-            jvmOptions[0].value() == ''
+            jvmOptions.isEmpty()
             usePrivateRepository[0].value() == false
             mavenName[0].value() == '(Default)'
             with(settings[0]) {
@@ -410,9 +421,9 @@ class StepContextSpec extends Specification {
         then:
         with(context.stepNodes[0]) {
             name() == 'hudson.tasks.Maven'
-            children().size() == 5
+            children().size() == 4
             targets[0].value() == ''
-            jvmOptions[0].value() == ''
+            jvmOptions.isEmpty()
             usePrivateRepository[0].value() == false
             mavenName[0].value() == '(Default)'
             with(globalSettings[0]) {
@@ -439,9 +450,9 @@ class StepContextSpec extends Specification {
         context.stepNodes.size() == 1
         with(context.stepNodes[0]) {
             name() == 'hudson.tasks.Maven'
-            children().size() == 6
+            children().size() == 5
             targets[0].value() == ''
-            jvmOptions[0].value() == ''
+            jvmOptions.isEmpty()
             usePrivateRepository[0].value() == false
             mavenName[0].value() == '(Default)'
             with(settings[0]) {
