@@ -43,6 +43,7 @@ import org.jenkinsci.plugins.configfiles.custom.CustomConfig
 import org.jenkinsci.plugins.managedscripts.PowerShellConfig
 import org.jenkinsci.plugins.scriptsecurity.scripts.ScriptApproval
 import org.jenkinsci.plugins.scriptsecurity.scripts.languages.GroovyLanguage
+import org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject
 import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
@@ -841,6 +842,40 @@ folder('folder-a/folder-b') {
         then:
         jenkinsRule.instance.getItemByFullName('test-job', AbstractProject).getAction(SeedJobAction) == null
         jenkinsRule.instance.getDescriptorByType(DescriptorImpl).generatedJobMap.get('test-job') == null
+    }
+
+    def 'DISABLE affects unreferenced multibranch and freestyle jobs but skips plain folders'() {
+        given:
+        FreeStyleProject seed = jenkinsRule.createFreeStyleProject('seed')
+        runBuild(seed, new ExecuteDslScripts("""
+            folder('plain')
+            multibranchPipelineJob('branches')
+            job('freestyle')
+        """))
+        WorkflowMultiBranchProject branches = jenkinsRule.instance.getItemByFullName(
+                'branches', WorkflowMultiBranchProject
+        )
+        FreeStyleProject freestyle = jenkinsRule.instance.getItemByFullName('freestyle', FreeStyleProject)
+        Folder plain = jenkinsRule.instance.getItemByFullName('plain', Folder)
+        assert !branches.disabled
+        assert !freestyle.disabled
+
+        when:
+        ExecuteDslScripts builder = new ExecuteDslScripts('// no longer referenced')
+        builder.removedJobAction = RemovedJobAction.DISABLE
+        FreeStyleBuild build = runBuild(seed, builder)
+
+        then:
+        branches.disabled
+        freestyle.disabled
+        !plain.disabled
+        jenkinsRule.instance.getItem('plain') == plain
+        String log = JenkinsRule.getLog(build)
+        log.contains('Disabled items:')
+        String disabled = log.split('Disabled items:').last()
+        disabled.contains("GeneratedJob{name='branches'}")
+        disabled.contains("GeneratedJob{name='freestyle'}")
+        !disabled.contains("GeneratedJob{name='plain'}")
     }
 
     def "SeedJobAction is removed from disabled jobs"() {
