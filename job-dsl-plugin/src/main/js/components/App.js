@@ -41,6 +41,11 @@ import TreeView from '../views/TreeView.js';
             var rootView = new RootView();
             this.showView(rootView);
 
+            $('.show-deprecated').prop('checked', this.settings.showDeprecated).change(event => {
+                this.settings.setShowDeprecated(event.target.checked);
+            });
+            this.settings.on('change', this.onSearch, this);
+
             this.initLayout();
             $('.loading-outer').addClass('loading');
             this.loadConfig().then(this.loadUpdateCenter.bind(this)).then(this.loadSelectedDsl.bind(this)).then(function() {
@@ -80,7 +85,8 @@ import TreeView from '../views/TreeView.js';
 
             var pluginDetailView = new PluginDetailView({
                 plugin: plugin,
-                usages: usages
+                usages: usages,
+                settings: this.settings
             });
             this.getView().showChildView("detailRegion", pluginDetailView);
         },
@@ -159,7 +165,7 @@ import TreeView from '../views/TreeView.js';
             $('.clear-search').toggleClass('hide', !val);
             var $treeBody = $('.tree-body');
             var $searchResults = $('.search-results');
-            if (val) {
+            if (val && this.allItems) {
                 if ($treeBody.is(':visible')) {
                     $treeBody.hide();
                     $searchResults.show();
@@ -167,7 +173,7 @@ import TreeView from '../views/TreeView.js';
 
                 var matches = this.allItems.filter(function(item) {
                     return item.name.toLowerCase().indexOf(val.toLowerCase()) !== -1 &&
-                        !this.settings.isPluginsExcluded(item.method.plugins);
+                        this.settings.isVisible(item.method) && !this.settings.isPluginsExcluded(item.method.plugins);
                 }, this);
                 var html = SearchResults({ results: matches });
                 $searchResults.html(html);
@@ -258,7 +264,7 @@ import TreeView from '../views/TreeView.js';
             var signatures = this.dsl.getContextSignatures(parentSignature.contextClass, path);
 
             signatures = _.filter(signatures, function(sig) {
-                return !this.settings.isPluginsExcluded(sig.methodPlugins);
+                return this.settings.isVisible(sig) && !this.settings.isPluginsExcluded(sig.methodPlugins);
             }, this);
 
             var contextView = new ContextView({ signatures: signatures });
