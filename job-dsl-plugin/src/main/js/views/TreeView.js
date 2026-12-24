@@ -30,7 +30,7 @@ export default View.extend({
 
         $treeBody
             .jstree('destroy')
-            .on('changed.jstree', this.onTreeChanged.bind(this))
+            .on('activate_node.jstree', this.onNodeActivated.bind(this))
             .on('ready.jstree', this.onTreeReady.bind(this))
             .jstree({
                 'plugins': ['wholerow'],
@@ -52,7 +52,7 @@ export default View.extend({
         var contextClass = node.id === '#' ? this.dsl.getRootContextClass() : node.original.methodNode.contextClass;
         var methods = _.chain(this.dsl.getContext(contextClass).methods)
             .filter(function (method) {
-                return !this.settings.isPluginsExcluded(method.plugins);
+                return this.settings.isVisible(method) && !this.settings.isPluginsExcluded(method.plugins);
             }.bind(this))
             .sortBy(function (method) {
                 return method.name.toLowerCase();
@@ -80,12 +80,9 @@ export default View.extend({
         this._updateNodeIcons(this.$('.tree-body'));
     },
 
-    onTreeChanged: function(e, data) {
-        e.preventDefault();
-        if (data.node) {
-            var path = data.node.id;
-            window.location.hash = 'path/' + path;
-        }
+    onNodeActivated: function(e, data) {
+        // A filter refresh also restores the selection. Only navigate on explicit activation.
+        window.location.hash = 'path/' + data.node.id;
     },
 
     updateTreeFromHash: function() {
@@ -101,6 +98,9 @@ export default View.extend({
             tokens.forEach(function(token, index) {
                 var id = tokens.slice(0, index + 1).join('-');
                 var node = this.jstree.get_node(id);
+                if (!node) {
+                    return;
+                }
                 if (index < tokens.length - 1) {
                     this.jstree.open_node(node);
                 } else {
@@ -125,7 +125,7 @@ export default View.extend({
             text: node.name,
             icon: false,
             methodNode: node,
-            children: !!(node.contextClass)
+            children: node.signatures.some(signature => signature.contextClass && this.settings.isVisible(signature))
         };
 
         if (node.deprecated) {

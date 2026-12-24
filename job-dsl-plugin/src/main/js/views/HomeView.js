@@ -25,17 +25,14 @@ export default View.extend({
         var methodNode = pathInfo.methodNode;
         var signatures = this.dsl.getContextSignatures(methodNode.contextClass);
         signatures = _.filter(signatures, function(sig) {
-            return !this.settings.isPluginsExcluded(sig.plugins);
+            return this.settings.isVisible(sig) && !this.settings.isPluginsExcluded(sig.plugins);
         }, this);
         var contextView = new ContextView({ signatures: signatures });
         this.showChildView("contextRegion", contextView);
     },
 
-    onAttach: function() {
+    onDomRefresh: function() {
         this.application.highlightCode($(".highlight"));
-        $(".detail-wrapper")
-                .find(".expand-closure")
-                .click(this.application.onExpandClick.bind(this.application));
     },
 
     serializeData: function() {

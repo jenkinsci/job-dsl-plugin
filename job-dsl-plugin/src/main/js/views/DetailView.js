@@ -14,11 +14,8 @@ export default View.extend({
         this.listenTo(this.settings, 'change', this.render);
     },
 
-    onAttach: function() {
+    onDomRefresh: function() {
         this.application.highlightCode($(".highlight"));
-        $(".detail-wrapper")
-                .find(".expand-closure")
-                .click(this.application.onExpandClick.bind(this.application));
     },
 
     serializeData: function() {
@@ -34,9 +31,12 @@ export default View.extend({
         };
 
         if (methodNode.signatures) {
-            data.signatures = this.dsl.getSignatures(methodNode, this.path);
+            // Keep direct links to deprecated methods usable. Filter after assigning signature indices.
+            data.signatures = this.dsl.getSignatures(methodNode, this.path)
+                .filter(signature => methodNode.deprecated || this.settings.isVisible(signature));
         }
 
+        usages = usages.filter(usage => this.settings.isVisible(usage.method));
         data.usages = _.sortBy(usages, function(usage) { return (usage.method.name + usage.simpleClassName).toLowerCase(); });
 
         return data;

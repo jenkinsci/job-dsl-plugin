@@ -9,7 +9,8 @@ export default View.extend({
 
     serializeData: function() {
         return {
-            signatures: this.options.signatures
+            signatures: this.options.signatures,
+            canExpandAll: this.options.signatures.filter(signature => signature.context).length > 1
         };
     }
 });

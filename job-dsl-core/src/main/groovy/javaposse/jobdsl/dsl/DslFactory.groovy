@@ -10,6 +10,8 @@ import javaposse.jobdsl.dsl.jobs.OrganizationFolderJob
 import javaposse.jobdsl.dsl.jobs.WorkflowJob
 import javaposse.jobdsl.dsl.jobs.MultibranchWorkflowJob
 
+import java.nio.charset.Charset
+
 interface DslFactory extends ViewFactory {
     /**
      * Creates or updates a free style job.
@@ -223,11 +225,19 @@ interface DslFactory extends ViewFactory {
     InputStream streamFileFromWorkspace(String filePath)
 
     /**
-     * Streams a file from the workspace of the seed job.
+     * Reads a text file from the workspace of the seed job.
      *
      * @param filePath path of the file relative to the workspace root
      */
     String readFileFromWorkspace(String filePath)
+
+    /**
+     * Reads a text file from the seed job's workspace using the specified character encoding.
+     *
+     * @param filePath path of the file relative to the workspace root
+     * @param charset character encoding of the file
+     */
+    String readFileFromWorkspace(CharSequence filePath, Charset charset)
 
     /**
      * Reads a file from the workspace of a job.

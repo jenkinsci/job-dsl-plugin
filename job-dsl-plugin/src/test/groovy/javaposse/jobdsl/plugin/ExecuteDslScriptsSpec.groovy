@@ -4,6 +4,7 @@ import com.cloudbees.hudson.plugins.folder.Folder
 import com.cloudbees.hudson.plugins.folder.FolderIcon
 import com.cloudbees.hudson.plugins.folder.icons.StockFolderIcon
 import hudson.FilePath
+import hudson.Util
 import hudson.model.AbstractItem
 import hudson.model.AbstractProject
 import hudson.model.BallColor
@@ -42,6 +43,7 @@ import org.jenkinsci.plugins.configfiles.custom.CustomConfig
 import org.jenkinsci.plugins.managedscripts.PowerShellConfig
 import org.jenkinsci.plugins.scriptsecurity.scripts.ScriptApproval
 import org.jenkinsci.plugins.scriptsecurity.scripts.languages.GroovyLanguage
+import org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject
 import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
@@ -751,6 +753,43 @@ folder('folder-a/folder-b') {
         jenkinsRule.jenkins.getItemByFullName('/folder/test-job', FreeStyleProject).description == description
     }
 
+    def templateDigestIsUpdatedWhenTemplateChanges() {
+        setup:
+        DescriptorImpl descriptor = jenkinsRule.instance.getDescriptorByType(DescriptorImpl)
+        Queue queue = jenkinsRule.instance.queue
+        FreeStyleProject template = jenkinsRule.createFreeStyleProject('template')
+        template.description = 'first'
+        FreeStyleProject seedJob = jenkinsRule.createFreeStyleProject('seed')
+        ExecuteDslScripts builder = new ExecuteDslScripts('job("test-job") {\n using("template")\n}')
+
+        when:
+        runBuild(seedJob, builder)
+        template.description = 'second'
+
+        then:
+        queue.getItem(seedJob) != null
+
+        when:
+        queue.clear()
+        runBuild(seedJob, builder)
+
+        then:
+        descriptor.templateJobMap.get('template')*.digest == [Util.getDigestOf(template.configFile.file)]
+        jenkinsRule.instance.getItemByFullName('test-job', FreeStyleProject).description == 'second'
+
+        when:
+        template.save()
+
+        then:
+        queue.getItem(seedJob) == null
+
+        when:
+        template.description = 'first'
+
+        then:
+        queue.getItem(seedJob) != null
+    }
+
     def "SeedJobAction is added to created jobs"() {
         setup:
         DescriptorImpl descriptor = jenkinsRule.instance.getDescriptorByType(DescriptorImpl)
@@ -803,6 +842,40 @@ folder('folder-a/folder-b') {
         then:
         jenkinsRule.instance.getItemByFullName('test-job', AbstractProject).getAction(SeedJobAction) == null
         jenkinsRule.instance.getDescriptorByType(DescriptorImpl).generatedJobMap.get('test-job') == null
+    }
+
+    def 'DISABLE affects unreferenced multibranch and freestyle jobs but skips plain folders'() {
+        given:
+        FreeStyleProject seed = jenkinsRule.createFreeStyleProject('seed')
+        runBuild(seed, new ExecuteDslScripts("""
+            folder('plain')
+            multibranchPipelineJob('branches')
+            job('freestyle')
+        """))
+        WorkflowMultiBranchProject branches = jenkinsRule.instance.getItemByFullName(
+                'branches', WorkflowMultiBranchProject
+        )
+        FreeStyleProject freestyle = jenkinsRule.instance.getItemByFullName('freestyle', FreeStyleProject)
+        Folder plain = jenkinsRule.instance.getItemByFullName('plain', Folder)
+        assert !branches.disabled
+        assert !freestyle.disabled
+
+        when:
+        ExecuteDslScripts builder = new ExecuteDslScripts('// no longer referenced')
+        builder.removedJobAction = RemovedJobAction.DISABLE
+        FreeStyleBuild build = runBuild(seed, builder)
+
+        then:
+        branches.disabled
+        freestyle.disabled
+        !plain.disabled
+        jenkinsRule.instance.getItem('plain') == plain
+        String log = JenkinsRule.getLog(build)
+        log.contains('Disabled items:')
+        String disabled = log.split('Disabled items:').last()
+        disabled.contains("GeneratedJob{name='branches'}")
+        disabled.contains("GeneratedJob{name='freestyle'}")
+        !disabled.contains("GeneratedJob{name='plain'}")
     }
 
     def "SeedJobAction is removed from disabled jobs"() {
@@ -1450,6 +1523,26 @@ folder('folder-a/folder-b') {
         File testFile = new File(job.rootDir, 'foo.json')
         testFile.exists()
         testFile.text == 'bar'
+    }
+
+    def 'readFileFromWorkspace reads a Windows-31J file in the seed workspace'() {
+        given:
+        FreeStyleProject seed = jenkinsRule.createFreeStyleProject('seed')
+        jenkinsRule.buildAndAssertSuccess(seed)
+        seed.someWorkspace.child('message.txt').write('こんにちは', 'windows-31j')
+
+        when:
+        runBuild(seed, new ExecuteDslScripts('''
+            import java.nio.charset.Charset
+
+            def message = readFileFromWorkspace('message.txt', Charset.forName('windows-31j'))
+            job('generated') {
+                description(message)
+            }
+        '''))
+
+        then:
+        jenkinsRule.instance.getItem('generated').description == 'こんにちは'
     }
 
     def 'user content is created'() {

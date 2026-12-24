@@ -399,7 +399,9 @@ class StepContext extends AbstractExtensibleContext {
                 properties(mavenContext.properties.collect { key, value -> "${key}=${value}" }.join('\n'))
             }
             mavenName mavenContext.mavenInstallation
-            jvmOptions mavenContext.mavenOpts.join(' ')
+            if (mavenContext.mavenOpts) {
+                jvmOptions mavenContext.mavenOpts.join(' ')
+            }
             if (mavenContext.rootPOM) {
                 pom mavenContext.rootPOM
             }
