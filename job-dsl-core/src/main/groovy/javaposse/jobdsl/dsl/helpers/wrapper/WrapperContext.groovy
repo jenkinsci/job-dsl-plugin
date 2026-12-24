@@ -524,6 +524,10 @@ class WrapperContext extends AbstractExtensibleContext {
     /**
      * Binds environment variables to credentials.
      *
+     * In Jenkins, the dynamic DSL also provides bindings such as <code>sshUserPrivateKey</code>.
+     * See the <a href="https://github.com/jenkinsci/job-dsl-plugin/wiki/Handling-Credentials#ssh-private-keys">SSH
+     * private key example</a>.
+     *
      * @since 1.28
      */
     @RequiresPlugin(id = 'credentials-binding')
