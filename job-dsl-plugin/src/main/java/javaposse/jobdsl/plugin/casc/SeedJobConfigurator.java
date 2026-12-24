@@ -91,10 +91,9 @@ public class SeedJobConfigurator implements RootElementConfigurator<GeneratedIte
     }
 
     private Stream<CNode> processProvidedEnv(CNode source, ConfigurationContext context, Map<String, String> env) {
-        Map.Entry<String, CNode> entry =
-                unchecked(() -> source.asMapping().entrySet().iterator().next()).apply();
-        if (entry.getKey().equals("providedEnv")) {
-            unchecked(entry.getValue()::asMapping)
+        Mapping mapping = unchecked(source::asMapping).apply();
+        if (mapping.size() == 1 && mapping.containsKey("providedEnv")) {
+            unchecked(() -> mapping.get("providedEnv").asMapping())
                     .apply()
                     .forEach((key, value) -> env.put(key, revealSourceOrGetValue(value, context)));
             return Stream.empty();
@@ -105,48 +104,51 @@ public class SeedJobConfigurator implements RootElementConfigurator<GeneratedIte
     private record JobDefinition(String scriptText, List<URL> classpathUrls) {}
 
     private JobDefinition extractJobDefinition(
-            CNode source, ConfigurationContext context, Configurator<ScriptSource> configurator) {
+      CNode source, ConfigurationContext context, Configurator<ScriptSource> configurator) {
         return unchecked(() -> Try(() -> {
-                            Mapping mapping = source.asMapping();
-                            List<URL> classpathUrls = new ArrayList<>();
-                            Mapping targetMapping = new Mapping();
+            Mapping mapping = source.asMapping();
+            List<URL> classpathUrls = new ArrayList<>();
+            Mapping sourceMapping = new Mapping();
 
-                            for (Map.Entry<String, CNode> entry : mapping.entrySet()) {
-                                String key = entry.getKey();
-                                if ("classpath".equals(key)) {
-                                    CNode classpathNode = entry.getValue();
-                                    if (classpathNode.getType() == CNode.Type.SEQUENCE) {
-                                        for (CNode item : classpathNode.asSequence()) {
-                                            String path = revealSourceOrGetValue(item, context);
-                                            if (path == null || path.trim().isEmpty()) {
-                                                throw new ConfiguratorException(
-                                                        this, "'classpath' contains an empty path");
-                                            }
-                                            classpathUrls.add(new File(path.trim())
-                                                    .toURI()
-                                                    .toURL());
-                                        }
-                                    } else {
-                                        throw new ConfiguratorException(
-                                                this, "'classpath' must be a sequence of paths");
-                                    }
-                                } else if ("file".equals(key) || "script".equals(key) || "url".equals(key)) {
-                                    targetMapping.put(key, revealSourceOrGetValue(entry.getValue(), context));
-                                }
-                            }
+            for (Map.Entry<String, CNode> entry : mapping.entrySet()) {
+                if ("classpath".equals(entry.getKey())) {
+                    CNode classpathNode = entry.getValue();
 
-                            if (targetMapping.isEmpty()) {
-                                throw new ConfiguratorException(this, "Job definition must contain a script source");
-                            }
+                    if (classpathNode.getType() != CNode.Type.SEQUENCE) {
+                        throw new ConfiguratorException(
+                          this, "'classpath' must be a sequence of paths");
+                    }
 
-                            String scriptText = getScriptFromSource(targetMapping, context, configurator);
-                            return new JobDefinition(scriptText, classpathUrls);
-                        })
-                        .getOrElseThrow(t -> {
-                            if (t instanceof ConfiguratorException) return (ConfiguratorException) t;
-                            return new ConfiguratorException(this, "Failed to parse job definition", t);
-                        }))
-                .apply();
+                    for (CNode item : classpathNode.asSequence()) {
+                        String path = revealSourceOrGetValue(item, context);
+
+                        if (path.trim().isEmpty()) {
+                            throw new ConfiguratorException(
+                              this, "'classpath' contains an empty path");
+                        }
+
+                        classpathUrls.add(new File(path.trim()).toURI().toURL());
+                    }
+                } else {
+                    sourceMapping.put(entry.getKey(), entry.getValue());
+                }
+            }
+
+            if (sourceMapping.size() != 1) {
+                throw new ConfiguratorException(
+                        this, "Job definition must contain exactly one script source");
+            }
+
+            String scriptText = getScriptFromSource(sourceMapping, context, configurator);
+            return new JobDefinition(scriptText, classpathUrls);
+        })
+          .getOrElseThrow(t -> {
+              if (t instanceof ConfiguratorException) {
+                  return (ConfiguratorException) t;
+              }
+              return new ConfiguratorException(this, "Failed to parse job definition", t);
+          }))
+          .apply();
     }
 
     private String revealSourceOrGetValue(CNode node, ConfigurationContext context) {

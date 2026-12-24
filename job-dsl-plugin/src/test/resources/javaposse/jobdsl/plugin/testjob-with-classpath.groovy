@@ -1,4 +1,4 @@
-import javaposse.jobdsl.plugin.shared.JenkinsUtils
+import javaposse.JenkinsUtils
 
 job(JenkinsUtils.jobName()) {
     description('Created using an additional classpath')
