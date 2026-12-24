@@ -40,6 +40,8 @@ import jenkins.security.QueueItemAuthenticatorConfiguration
 import org.acegisecurity.Authentication
 import org.jenkinsci.plugins.configfiles.GlobalConfigFiles
 import org.jenkinsci.plugins.configfiles.custom.CustomConfig
+import org.jenkinsci.plugins.credentialsbinding.impl.SSHUserPrivateKeyBinding
+import org.jenkinsci.plugins.credentialsbinding.impl.SecretBuildWrapper
 import org.jenkinsci.plugins.managedscripts.PowerShellConfig
 import org.jenkinsci.plugins.scriptsecurity.scripts.ScriptApproval
 import org.jenkinsci.plugins.scriptsecurity.scripts.languages.GroovyLanguage
@@ -1773,6 +1775,36 @@ folder('folder-a/folder-b') {
         then:
         build.result == SUCCESS
         assert ScriptApproval.get().pendingScripts*.script == []
+    }
+
+    def 'bind an SSH private key through the dynamic DSL'() {
+        given:
+        FreeStyleProject seed = jenkinsRule.createFreeStyleProject('seed')
+
+        when:
+        runBuild(seed, new ExecuteDslScripts('''
+            job('deploy') {
+                wrappers {
+                    credentialsBinding {
+                        sshUserPrivateKey {
+                            credentialsId('deploy-key')
+                            keyFileVariable('SSH_KEY_FILE')
+                            usernameVariable('SSH_USER')
+                            passphraseVariable('SSH_PASSPHRASE')
+                        }
+                    }
+                }
+            }
+        '''))
+
+        then:
+        FreeStyleProject job = jenkinsRule.instance.getItem('deploy') as FreeStyleProject
+        SecretBuildWrapper wrapper = job.buildWrappersList.get(SecretBuildWrapper)
+        SSHUserPrivateKeyBinding binding = wrapper.bindings[0] as SSHUserPrivateKeyBinding
+        binding.credentialsId == 'deploy-key'
+        binding.keyFileVariable == 'SSH_KEY_FILE'
+        binding.usernameVariable == 'SSH_USER'
+        binding.passphraseVariable == 'SSH_PASSPHRASE'
     }
 
     def 'run script with dynamic DSL in sandbox'() {

@@ -58,6 +58,30 @@ The Job DSL allows to specify the credentials' ID as a reference when when confi
         }
     }
 
+### SSH private keys
+
+To bind an SSH private key in a freestyle job, use `sshUserPrivateKey` inside `credentialsBinding`.
+The [Credentials Binding Plugin](https://plugins.jenkins.io/credentials-binding/) provides this method through
+the [Dynamic DSL](https://github.com/jenkinsci/job-dsl-plugin/wiki/Dynamic-DSL). Look for it in the API Viewer
+on your Jenkins instance. The public API Viewer only lists built-in methods.
+
+    job('deploy') {
+        wrappers {
+            credentialsBinding {
+                sshUserPrivateKey {
+                    credentialsId('deploy-key')
+                    keyFileVariable('SSH_KEY_FILE')
+                    usernameVariable('SSH_USER')
+                    passphraseVariable('SSH_PASSPHRASE')
+                }
+            }
+        }
+    }
+
+Replace `deploy-key` with the ID of an **SSH Username with private key** credential. During the build,
+`SSH_KEY_FILE` holds the path to a temporary file containing the private key. Omit `usernameVariable` and
+`passphraseVariable` if the job only needs the key file.
+
 ## Build Variables
 
 All build variables are exposed to the Job DSL scripts as variables, see [User Power
