@@ -717,7 +717,7 @@ class PublisherContext extends AbstractExtensibleContext {
     }
 
     /**
-     * Searches for a regular expression in the console log and, if matched, executes a script.
+     * Runs scripts when their regular expression conditions match the console log.
      *
      * @since 1.19
      */
@@ -731,9 +731,11 @@ class PublisherContext extends AbstractExtensibleContext {
                 postBuildContext.tasks.each { PostBuildTaskContext.PostBuildTask task ->
                     'hudson.plugins.postbuildtask.TaskProperties' {
                         logTexts {
-                            'hudson.plugins.postbuildtask.LogProperties' {
-                                logText(task.logText)
-                                operator(task.operator)
+                            task.logTexts.each { condition ->
+                                'hudson.plugins.postbuildtask.LogProperties' {
+                                    logText(condition.logText)
+                                    operator(condition.operator)
+                                }
                             }
                         }
                         EscalateStatus(task.escalateStatus)
