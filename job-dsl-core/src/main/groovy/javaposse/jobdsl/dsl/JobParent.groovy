@@ -20,6 +20,8 @@ import javaposse.jobdsl.dsl.views.NestedView
 import javaposse.jobdsl.dsl.views.PipelineAggregatorView
 import javaposse.jobdsl.dsl.views.SectionedView
 
+import java.nio.charset.Charset
+
 import static javaposse.jobdsl.dsl.Preconditions.checkNotNull
 import static javaposse.jobdsl.dsl.Preconditions.checkNotNullOrEmpty
 
@@ -227,6 +229,17 @@ abstract class JobParent extends Script implements DslFactory {
     String readFileFromWorkspace(String filePath) {
         checkNotNullOrEmpty(filePath, 'filePath must not be null or empty')
         jm.readFileInWorkspace(filePath)
+    }
+
+    /**
+     * CharSequence keeps the two-String overload more specific for calls like readFileFromWorkspace('job', null).
+     *
+     * @since unreleased
+     */
+    @Override
+    String readFileFromWorkspace(CharSequence filePath, Charset charset) {
+        checkNotNull(charset, 'charset must not be null')
+        new InputStreamReader(streamFileFromWorkspace(filePath?.toString()), charset).text
     }
 
     /**

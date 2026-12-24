@@ -1525,6 +1525,26 @@ folder('folder-a/folder-b') {
         testFile.text == 'bar'
     }
 
+    def 'readFileFromWorkspace reads a Windows-31J file in the seed workspace'() {
+        given:
+        FreeStyleProject seed = jenkinsRule.createFreeStyleProject('seed')
+        jenkinsRule.buildAndAssertSuccess(seed)
+        seed.someWorkspace.child('message.txt').write('こんにちは', 'windows-31j')
+
+        when:
+        runBuild(seed, new ExecuteDslScripts('''
+            import java.nio.charset.Charset
+
+            def message = readFileFromWorkspace('message.txt', Charset.forName('windows-31j'))
+            job('generated') {
+                description(message)
+            }
+        '''))
+
+        then:
+        jenkinsRule.instance.getItem('generated').description == 'こんにちは'
+    }
+
     def 'user content is created'() {
         setup:
         FreeStyleProject seedJob = jenkinsRule.createFreeStyleProject('seed')

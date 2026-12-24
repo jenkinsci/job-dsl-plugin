@@ -19,6 +19,8 @@ import javaposse.jobdsl.dsl.views.PipelineAggregatorView
 import javaposse.jobdsl.dsl.views.SectionedView
 import spock.lang.Specification
 
+import java.nio.charset.Charset
+
 class JobParentSpec extends Specification {
     private final JobParent parent = Spy(JobParent)
     private final JobManagement jobManagement = Mock(JobManagement)
@@ -316,6 +318,45 @@ class JobParentSpec extends Specification {
 
         then:
         thrown(DslScriptException)
+    }
+
+    def 'readFileFromWorkspace decodes a seed file using the supplied charset'() {
+        given:
+        Charset charset = Charset.forName('windows-31j')
+        String command = 'echo 日本語'
+        jobManagement.streamFileInWorkspace('build.bat') >> new ByteArrayInputStream(command.getBytes(charset))
+
+        expect:
+        parent.readFileFromWorkspace('build.bat', charset) == command
+    }
+
+    def 'readFileFromWorkspace closes the stream if decoding is interrupted by a read error'() {
+        given:
+        InputStream input = Mock(InputStream)
+        jobManagement.streamFileInWorkspace('build.bat') >> input
+        input.read(_, _, _) >> { throw new IOException('read failed') }
+
+        when:
+        parent.readFileFromWorkspace('build.bat', Charset.forName('UTF-8'))
+
+        then:
+        thrown(IOException)
+        1 * input.close()
+    }
+
+    def 'readFileFromWorkspace checks the path and charset before opening a stream'() {
+        when:
+        parent.readFileFromWorkspace(path, (Charset) charset)
+
+        then:
+        thrown(DslScriptException)
+        0 * jobManagement.streamFileInWorkspace(_)
+
+        where:
+        path        | charset
+        null        | Charset.forName('UTF-8')
+        ''          | Charset.forName('UTF-8')
+        'build.bat' | null
     }
 
     def 'readFileInWorkspace from other job'() {

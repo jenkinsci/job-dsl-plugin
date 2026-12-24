@@ -18,6 +18,7 @@ class ExampleValidationSpec extends Specification {
         jobManagement.parameters >> [:]
         jobManagement.outputStream >> System.out
         jobManagement.readFileInWorkspace(_) >> 'test'
+        jobManagement.streamFileInWorkspace('build.bat') >> { new ByteArrayInputStream('echo hello'.bytes) }
         jobManagement.getConfig(_) >> '<project/>'
         jobManagement.getVSphereCloudHash(_) >> 1234
         jobManagement.getPermissions(_) >> [
