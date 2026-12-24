@@ -1220,6 +1220,17 @@ class StepContextSpec extends Specification {
         thrown(DslScriptException)
     }
 
+    def 'call dsl with shelve as the remove action'() {
+        when:
+        context.dsl {
+            text('job("example")')
+            removeAction('SHELVE')
+        }
+
+        then:
+        context.stepNodes[0].removedJobAction[0].value() == 'SHELVE'
+    }
+
     def 'call dsl with invalid remove action'() {
         when:
         context.dsl {

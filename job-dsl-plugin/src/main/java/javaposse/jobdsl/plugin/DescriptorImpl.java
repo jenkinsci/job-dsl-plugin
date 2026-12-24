@@ -63,6 +63,9 @@ public class DescriptorImpl extends BuildStepDescriptor<Builder> {
     public ListBoxModel doFillRemovedJobActionItems() {
         ListBoxModel items = new ListBoxModel();
         for (RemovedJobAction action : RemovedJobAction.values()) {
+            if (action == RemovedJobAction.SHELVE && !ExecuteDslScripts.isShelvingAvailable()) {
+                continue;
+            }
             items.add(action.getDisplayName(), action.name());
         }
         return items;
