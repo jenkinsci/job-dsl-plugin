@@ -4,6 +4,7 @@ import static hudson.Util.fixEmptyAndTrim;
 import static java.lang.String.format;
 import static javaposse.jobdsl.plugin.actions.GeneratedObjectsAction.extractGeneratedObjects;
 
+import com.cloudbees.hudson.plugins.folder.AbstractFolder;
 import com.google.common.base.Predicate;
 import com.google.common.base.Predicates;
 import com.google.common.collect.Collections2;
@@ -504,13 +505,14 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
                 if (removedJobAction == RemovedJobAction.DELETE) {
                     removedItem.delete();
                     removed.add(unreferencedJob);
-                } else {
-                    if (removedItem instanceof ParameterizedJob) {
-                        ParameterizedJob project = (ParameterizedJob) removedItem;
-                        project.checkPermission(Item.CONFIGURE);
-                        project.makeDisabled(true);
-                        disabled.add(unreferencedJob);
-                    }
+                } else if (removedItem instanceof ParameterizedJob<?, ?> project) {
+                    project.checkPermission(Item.CONFIGURE);
+                    project.makeDisabled(true);
+                    disabled.add(unreferencedJob);
+                } else if (removedItem instanceof AbstractFolder<?> folder && folder.supportsMakeDisabled()) {
+                    folder.checkPermission(Item.CONFIGURE);
+                    folder.makeDisabled(true);
+                    disabled.add(unreferencedJob);
                 }
             }
         }
