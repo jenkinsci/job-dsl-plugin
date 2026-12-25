@@ -21,6 +21,7 @@ import hudson.model.ListView
 import hudson.model.Run
 import hudson.model.View
 import hudson.model.listeners.SaveableListener
+import hudson.plugins.jobConfigHistory.PluginUtils
 import hudson.tasks.ArtifactArchiver
 import hudson.tasks.Fingerprinter
 import javaposse.jobdsl.dsl.ConfigurationMissingException
@@ -510,6 +511,86 @@ class JenkinsJobManagementSpec extends Specification {
         then:
         job.publishersList[0] instanceof Fingerprinter
         job.publishersList[1] instanceof ArtifactArchiver
+    }
+
+    def 'Job Config History skips an unchanged first save of a generated job'() {
+        given:
+        SaveableListener listener = Mock(SaveableListener)
+        SaveableListener.all().add(0, listener)
+        JenkinsDslScriptLoader loader = new JenkinsDslScriptLoader(jobManagement)
+        String script = """
+            folder('team')
+            job('team/project') {
+                description('original')
+                steps {
+                    shell('echo first')
+                    shell('echo second')
+                }
+                publishers {
+                    archiveArtifacts('*.zip')
+                }
+            }
+        """
+
+        when:
+        loader.runScript(script)
+        FreeStyleProject job = jenkinsRule.jenkins.getItemByFullName('team/project', FreeStyleProject)
+        def history = PluginUtils.getHistoryDao()
+
+        then:
+        history.getRevisions(job.configFile).size() == 1
+        0 * listener.onChange(_ as FreeStyleProject, _)
+
+        when:
+        job.save()
+        loader.runScript(script)
+
+        then:
+        history.getRevisions(job.configFile).size() == 1
+        job.buildersList*.command == ['echo first', 'echo second']
+        job.publishersList[0].artifacts == '*.zip'
+        1 * listener.onChange(job, _)
+
+        when:
+        job.description = 'edited'
+
+        then:
+        history.getRevisions(job.configFile).size() == 2
+        job.configFile.asString().contains('<description>edited</description>')
+    }
+
+    def 'creation keeps configuration Jenkins could not load'() {
+        when:
+        new JenkinsDslScriptLoader(jobManagement).runScript("""
+            job('project') {
+                configure { it.appendNode('unknownSetting', 'keep this value') }
+            }
+        """)
+
+        then:
+        FreeStyleProject job = jenkinsRule.jenkins.getItemByFullName('project', FreeStyleProject)
+        job.configFile.asString().contains('<unknownSetting>keep this value</unknownSetting>')
+    }
+
+    def 'failed DSL creation does not affect a later manual creation of the same job'() {
+        given:
+        Jenkins jenkins = jenkinsRule.jenkins
+        String xml = '<project><description>created outside Job DSL</description></project>'
+        def control = jenkins.createProjectFromXML('control', new ByteArrayInputStream(xml.getBytes(UTF_8)))
+
+        when:
+        JobConfigHistoryListener.createProjectFromXML(
+                jenkins, 'manual', new ByteArrayInputStream('<project>'.getBytes(UTF_8))
+        )
+
+        then:
+        thrown(IOException)
+
+        when:
+        def manual = jenkins.createProjectFromXML('manual', new ByteArrayInputStream(xml.getBytes(UTF_8)))
+
+        then:
+        manual.configFile.asString() == control.configFile.asString()
     }
 
     def 'createOrUpdateConfig skips update if identical'() {
