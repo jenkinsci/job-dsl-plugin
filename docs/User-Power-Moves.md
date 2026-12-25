@@ -103,6 +103,40 @@ The job you create could be running on Jenkins agent, while the plugin runs on J
 
 [Original  discussion on the newsgroup](https://groups.google.com/forum/#!msg/job-dsl-plugin/wjrHEI7BLx8/zxW7j7xcWOcJ)
 
+# Let a team choose which artifacts to archive
+
+Suppose a team needs to choose between test reports and JARs. An administrator maintains the build steps
+in a freestyle job named `app-template` with no artifact archiver. The team commits a file named
+`archive.txt` containing one word, `reports` or `jars`.
+
+Keep the seed job, template and generated job configuration under administrator control. Copy only
+`archive.txt` into a clean seed workspace. Job DSL can load Groovy classes from the workspace, so keep
+the team's scripts and helper classes out of it.
+
+In the seed job's _Process Job DSLs_ build step, select _Use the provided DSL script_ and
+_Use Groovy Sandbox_. Follow the [sandbox setup instructions](Script-Security#groovy-sandboxing) to run
+the seed as a user who can read the workspace and template configuration and create and update `app`.
+
+```groovy
+def patterns = [reports: 'build/reports/**', jars: 'build/libs/*.jar']
+def choice = readFileFromWorkspace('archive.txt').trim()
+def pattern = patterns[choice]
+if (!pattern) {
+    throw new Exception('archive.txt must contain reports or jars')
+}
+
+freeStyleJob('app') {
+    using('app-template')
+    publishers {
+        archiveArtifacts(pattern)
+    }
+}
+```
+
+Run the seed with `reports`, then change the file to `jars` and run it again. The archive pattern in
+`app` changes from `build/reports/**` to `build/libs/*.jar`. A missing file or any other value, even
+an archive pattern such as `**/*`, fails the seed before it creates or updates `app`.
+
 # Understanding config.xml Generation - Multiple Calls to the Same Command
 Knowing when to overwrite or append to the XML is a fundamental problem with our approach. In the beginning of the project we though to append always, but we quickly learned that it takes a lot more work to intelligently append. We then took the approach to append when possible and easy, otherwise just overwrite.  Since then many users have found themselves just building up jobs from scratch and not worrying about existing values in templates, essentially taking a "we leave you alone if you leave us alone" approach.
 

@@ -182,6 +182,9 @@ job('example') {
 }
 ```
 
+If a team should only choose from a few settings, read the file as data and check the value before
+defining the job. See [Let a team choose which artifacts to archive](User-Power-Moves#let-a-team-choose-which-artifacts-to-archive).
+
 To specify the encoding of a file in the seed job's workspace, pass a `Charset` as the second argument.
 For example, to read a Windows-31J batch file even when the default encoding is UTF-8, use
 
