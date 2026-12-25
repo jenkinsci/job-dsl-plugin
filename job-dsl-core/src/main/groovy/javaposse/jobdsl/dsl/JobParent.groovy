@@ -28,10 +28,12 @@ import static javaposse.jobdsl.dsl.Preconditions.checkNotNullOrEmpty
 @ThreadInterrupt
 abstract class JobParent extends Script implements DslFactory {
     JobManagement jm
-    Set<Item> referencedJobs = new LinkedHashSet<>()
-    Set<View> referencedViews = new LinkedHashSet<>()
-    Set<UserContent> referencedUserContents = new LinkedHashSet<>()
-    List<String> queueToBuild = []
+
+    // Synchronize registration only. Workers must finish before the script returns and the loader iterates.
+    Set<Item> referencedJobs = Collections.synchronizedSet(new LinkedHashSet<>())
+    Set<View> referencedViews = Collections.synchronizedSet(new LinkedHashSet<>())
+    Set<UserContent> referencedUserContents = Collections.synchronizedSet(new LinkedHashSet<>())
+    List<String> queueToBuild = Collections.synchronizedList([])
 
     /**
      * @since 1.30

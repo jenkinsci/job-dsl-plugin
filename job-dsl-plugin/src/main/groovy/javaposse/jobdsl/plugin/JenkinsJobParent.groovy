@@ -9,7 +9,7 @@ import javaposse.jobdsl.plugin.structs.DescribableListContext
 abstract class JenkinsJobParent extends JobParent {
     private static final String CONFIG_PROVIDER_TYPE = 'org.jenkinsci.lib.configprovider.ConfigProvider'
 
-    Set referencedConfigs = new LinkedHashSet<>()
+    Set referencedConfigs = Collections.synchronizedSet(new LinkedHashSet<>())
 
     @Override
     void configFiles(@DslContext(ConfigFilesContext) Closure closure) {
