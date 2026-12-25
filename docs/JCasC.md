@@ -5,7 +5,9 @@ See [Configuration as Code](https://plugins.jenkins.io/configuration-as-code) fo
 Jenkins settings as code.
 
 The Job DSL plugin provides an extension to run Job DSL scripts when configuring Jenkins using Configuration as Code.
-These scripts can be used to create an initial seed job.
+These scripts can create an initial seed job and update it when you reload the configuration.
+To create missing jobs at startup while keeping edits made in Jenkins, see
+[Create missing jobs at startup](User-Power-Moves#create-missing-jobs-at-startup).
 
 To get started, add a root element called `jobs`. The given script will be executed by the Job DSL plugin.
 

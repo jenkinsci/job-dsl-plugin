@@ -17,6 +17,50 @@ classpath. Add the `-j` command line option to use the same behavior as when run
 
     java -jar job-dsl-core-@version@-jar-with-dependencies.jar -j sample.dsl.groovy
 
+# Create missing jobs at startup
+
+Use [Configuration as Code](JCasC) to create or update jobs whenever Jenkins applies its configuration.
+To create missing jobs at startup and preserve later edits in the UI, use a
+[Groovy init hook](https://www.jenkins.io/doc/book/managing/groovy-hook-scripts/#post-initialization-script-init-hook)
+with the Job DSL plugin.
+
+The hook runs with full access to the controller. Only trusted administrators should be able to change
+the hook, the DSL script and their directories.
+
+Save the following Job DSL script as `$JENKINS_HOME/job-dsl/startup.groovy` on the controller.
+
+```groovy
+freeStyleJob('welcome') {
+    description('Created at Jenkins startup')
+}
+```
+
+Save the hook as `$JENKINS_HOME/init.groovy.d/10-job-dsl.groovy`. Keep the DSL script outside
+`init.groovy.d` so Jenkins does not also run it as a hook.
+
+```groovy
+import javaposse.jobdsl.dsl.ScriptRequest
+import javaposse.jobdsl.plugin.JenkinsDslScriptLoader
+import javaposse.jobdsl.plugin.JenkinsJobManagement
+import jenkins.model.Jenkins
+
+def directory = new File(Jenkins.get().rootDir, 'job-dsl')
+def script = new File(directory, 'startup.groovy')
+def management = new JenkinsJobManagement(System.out, [:], directory)
+management.setFailOnMissingPlugin(true)
+
+def ignoreExisting = true
+def request = new ScriptRequest(script.getText('UTF-8'), directory.toURI().toURL(), ignoreExisting)
+new JenkinsDslScriptLoader(management).runScripts([request])
+```
+
+The hook runs on every startup. With `ignoreExisting` set to `true`, editing the description of
+`welcome` in Jenkins and restarting preserves your edit. Deleting the job and restarting creates it again.
+
+If you build on the [official Jenkins Docker image](https://github.com/jenkinsci/docker#installing-more-tools),
+you can place both files under `/usr/share/jenkins/ref/` in your image. Keep the same `job-dsl/` and
+`init.groovy.d/` subdirectories so the files reach the expected paths in a new Jenkins home.
+
 # Access the Jenkins Environment Variables
 To access the Jenkins Environment variables (such as BUILD_NUMBER) from within DSL scripts just wrap them in '${}'. E.g.:
 
