@@ -669,8 +669,8 @@ public class JenkinsJobManagement extends AbstractJobManagement {
 
             ItemGroup parent = lookupStrategy.getParent(project, path);
             String itemName = FilenameUtils.getName(path);
-            if (parent instanceof ModifiableTopLevelItemGroup) {
-                Item project = ((ModifiableTopLevelItemGroup) parent).createProjectFromXML(itemName, is);
+            if (parent instanceof ModifiableTopLevelItemGroup group) {
+                Item project = JobConfigHistoryListener.createProjectFromXML(group, itemName, is);
                 notifyItemCreated(project, dslItem);
             } else if (parent == null) {
                 throw new DslException(format(Messages.CreateItem_UnknownParent(), path));
