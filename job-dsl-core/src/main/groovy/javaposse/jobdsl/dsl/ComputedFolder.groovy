@@ -12,6 +12,19 @@ abstract class ComputedFolder extends AbstractFolder {
     }
 
     /**
+     * Disables indexing for a multibranch Pipeline or organization folder.
+     * Defaults to {@code true} when called. Pass {@code false} to enable indexing.
+     *
+     * @since unreleased
+     */
+    @RequiresPlugin(id = 'cloudbees-folder', minimumVersion = '6.1.0', failIfMissing = true)
+    void disabled(boolean shouldDisable = true) {
+        configure { Node project ->
+            project / methodMissing('disabled', shouldDisable)
+        }
+    }
+
+    /**
      * Adds build triggers to the job.
      */
     void triggers(@DslContext(MultibranchWorkflowTriggerContext) Closure closure) {
