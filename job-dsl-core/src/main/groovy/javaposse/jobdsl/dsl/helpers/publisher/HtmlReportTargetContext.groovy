@@ -26,7 +26,8 @@ class HtmlReportTargetContext extends AbstractContext {
     }
 
     /**
-     * Sets the path to the HTML report directory relative to the workspace.
+     * Sets the index files relative to the report directory. Defaults to {@code index.html}.
+     * For {@code reports/output.html}, use {@code report('reports')} with {@code reportFiles('output.html')}.
      */
     void reportFiles(String reportFiles) {
         this.reportFiles = reportFiles
