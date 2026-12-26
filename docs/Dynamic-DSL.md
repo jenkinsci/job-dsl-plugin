@@ -53,6 +53,44 @@ The following example shows a DSL script for using the dynamic DSL to configure 
         }
     }
 
+To set a repository browser with the [Subversion plugin](https://plugins.jenkins.io/subversion/), use the dynamic
+`subversionSCM` method in the `scm` block. The built-in `svn` method does not expose the `browser` option.
+
+This example configures WebSVN. Pass the browser URL as a string. For other browsers, check the `browser` options
+and required parameters in the embedded API Viewer for your installed Subversion plugin.
+
+    freeStyleJob('svn-example') {
+        scm {
+            subversionSCM {
+                locations {
+                    moduleLocation {
+                        remote('https://svn.example.org/project/trunk')
+                        credentialsId(null)
+                        local('.')
+                        depthOption('infinity')
+                        ignoreExternalsOption(false)
+                        cancelProcessOnExternalsFail(false)
+                    }
+                }
+                workspaceUpdater { updateUpdater {} }
+                browser {
+                    webSVN {
+                        url('https://example.org/websvn/')
+                    }
+                }
+                excludedRegions(null)
+                excludedUsers(null)
+                excludedRevprop(null)
+                excludedCommitMessages(null)
+                includedRegions(null)
+                ignoreDirPropChanges(false)
+                filterChangelog(false)
+                quietOperation(false)
+                cleanupOnLockedWorkspace(false)
+            }
+        }
+    }
+
 Be aware that [[IDE Support]] is currently not available for the dynamic DSL.
 
 The dynamic DSL is only supported when running in Jenkins, e.g. it is not available when running from

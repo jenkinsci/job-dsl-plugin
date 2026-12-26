@@ -22,7 +22,7 @@ abstract class Job extends Item {
     }
 
     /**
-     * Creates a new job configuration, based on the job template referenced by the parameter and stores this.
+     * Uses an existing job of the same type as the starting configuration for this job.
      *
      * When the template is changed, the seed job will attempt to re-run, which has the side-effect of cascading changes
      * of the template the jobs generated from it.
@@ -352,8 +352,10 @@ abstract class Job extends Item {
         }
 
         Node templateNode = new XmlParser().parse(new StringReader(configXml))
-        Node emptyTemplateNode = super.nodeTemplate
+        resolveTemplate(templateNode, super.nodeTemplate)
+    }
 
+    protected Node resolveTemplate(Node templateNode, Node emptyTemplateNode) {
         if (emptyTemplateNode.name() != templateNode.name()) {
             throw new JobTypeMismatchException(name, templateName)
         }

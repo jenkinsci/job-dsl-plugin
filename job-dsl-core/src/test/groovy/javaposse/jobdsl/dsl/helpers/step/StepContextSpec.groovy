@@ -1183,6 +1183,17 @@ class StepContextSpec extends Specification {
         }
     }
 
+    def 'request a dry run for a generated seed job'() {
+        when:
+        context.dsl {
+            external('jobs/*.groovy')
+            dryRun()
+        }
+
+        then:
+        context.stepNodes[0].dryRun[0].value() == true
+    }
+
     def 'call dsl with external scripts and all options'() {
         when:
         context.dsl {
@@ -1218,6 +1229,17 @@ class StepContextSpec extends Specification {
 
         then:
         thrown(DslScriptException)
+    }
+
+    def 'call dsl with shelve as the remove action'() {
+        when:
+        context.dsl {
+            text('job("example")')
+            removeAction('SHELVE')
+        }
+
+        then:
+        context.stepNodes[0].removedJobAction[0].value() == 'SHELVE'
     }
 
     def 'call dsl with invalid remove action'() {

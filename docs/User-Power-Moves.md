@@ -17,6 +17,50 @@ classpath. Add the `-j` command line option to use the same behavior as when run
 
     java -jar job-dsl-core-@version@-jar-with-dependencies.jar -j sample.dsl.groovy
 
+# Create missing jobs at startup
+
+Use [Configuration as Code](JCasC) to create or update jobs whenever Jenkins applies its configuration.
+To create missing jobs at startup and preserve later edits in the UI, use a
+[Groovy init hook](https://www.jenkins.io/doc/book/managing/groovy-hook-scripts/#post-initialization-script-init-hook)
+with the Job DSL plugin.
+
+The hook runs with full access to the controller. Only trusted administrators should be able to change
+the hook, the DSL script and their directories.
+
+Save the following Job DSL script as `$JENKINS_HOME/job-dsl/startup.groovy` on the controller.
+
+```groovy
+freeStyleJob('welcome') {
+    description('Created at Jenkins startup')
+}
+```
+
+Save the hook as `$JENKINS_HOME/init.groovy.d/10-job-dsl.groovy`. Keep the DSL script outside
+`init.groovy.d` so Jenkins does not also run it as a hook.
+
+```groovy
+import javaposse.jobdsl.dsl.ScriptRequest
+import javaposse.jobdsl.plugin.JenkinsDslScriptLoader
+import javaposse.jobdsl.plugin.JenkinsJobManagement
+import jenkins.model.Jenkins
+
+def directory = new File(Jenkins.get().rootDir, 'job-dsl')
+def script = new File(directory, 'startup.groovy')
+def management = new JenkinsJobManagement(System.out, [:], directory)
+management.setFailOnMissingPlugin(true)
+
+def ignoreExisting = true
+def request = new ScriptRequest(script.getText('UTF-8'), directory.toURI().toURL(), ignoreExisting)
+new JenkinsDslScriptLoader(management).runScripts([request])
+```
+
+The hook runs on every startup. With `ignoreExisting` set to `true`, editing the description of
+`welcome` in Jenkins and restarting preserves your edit. Deleting the job and restarting creates it again.
+
+If you build on the [official Jenkins Docker image](https://github.com/jenkinsci/docker#installing-more-tools),
+you can place both files under `/usr/share/jenkins/ref/` in your image. Keep the same `job-dsl/` and
+`init.groovy.d/` subdirectories so the files reach the expected paths in a new Jenkins home.
+
 # Access the Jenkins Environment Variables
 To access the Jenkins Environment variables (such as BUILD_NUMBER) from within DSL scripts just wrap them in '${}'. E.g.:
 
@@ -58,6 +102,40 @@ Build parameters are exposed as environment variables in Jenkins. A seed job bui
 The job you create could be running on Jenkins agent, while the plugin runs on Jenkins master. Which means you shouldn't directly reference files on filesystem, since we're in a distributed system. The good news is that we added a method to help with this. See the docs for "Reading Files from Workspace" on https://github.com/jenkinsci/job-dsl-plugin/wiki/Job-DSL-Commands
 
 [Original  discussion on the newsgroup](https://groups.google.com/forum/#!msg/job-dsl-plugin/wjrHEI7BLx8/zxW7j7xcWOcJ)
+
+# Let a team choose which artifacts to archive
+
+Suppose a team needs to choose between test reports and JARs. An administrator maintains the build steps
+in a freestyle job named `app-template` with no artifact archiver. The team commits a file named
+`archive.txt` containing one word, `reports` or `jars`.
+
+Keep the seed job, template and generated job configuration under administrator control. Copy only
+`archive.txt` into a clean seed workspace. Job DSL can load Groovy classes from the workspace, so keep
+the team's scripts and helper classes out of it.
+
+In the seed job's _Process Job DSLs_ build step, select _Use the provided DSL script_ and
+_Use Groovy Sandbox_. Follow the [sandbox setup instructions](Script-Security#groovy-sandboxing) to run
+the seed as a user who can read the workspace and template configuration and create and update `app`.
+
+```groovy
+def patterns = [reports: 'build/reports/**', jars: 'build/libs/*.jar']
+def choice = readFileFromWorkspace('archive.txt').trim()
+def pattern = patterns[choice]
+if (!pattern) {
+    throw new Exception('archive.txt must contain reports or jars')
+}
+
+freeStyleJob('app') {
+    using('app-template')
+    publishers {
+        archiveArtifacts(pattern)
+    }
+}
+```
+
+Run the seed with `reports`, then change the file to `jars` and run it again. The archive pattern in
+`app` changes from `build/reports/**` to `build/libs/*.jar`. A missing file or any other value, even
+an archive pattern such as `**/*`, fails the seed before it creates or updates `app`.
 
 # Understanding config.xml Generation - Multiple Calls to the Same Command
 Knowing when to overwrite or append to the XML is a fundamental problem with our approach. In the beginning of the project we though to append always, but we quickly learned that it takes a lot more work to intelligently append. We then took the approach to append when possible and easy, otherwise just overwrite.  Since then many users have found themselves just building up jobs from scratch and not worrying about existing values in templates, essentially taking a "we leave you alone if you leave us alone" approach.

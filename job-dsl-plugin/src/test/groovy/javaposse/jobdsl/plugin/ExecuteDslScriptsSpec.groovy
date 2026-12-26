@@ -40,6 +40,8 @@ import jenkins.security.QueueItemAuthenticatorConfiguration
 import org.acegisecurity.Authentication
 import org.jenkinsci.plugins.configfiles.GlobalConfigFiles
 import org.jenkinsci.plugins.configfiles.custom.CustomConfig
+import org.jenkinsci.plugins.credentialsbinding.impl.SSHUserPrivateKeyBinding
+import org.jenkinsci.plugins.credentialsbinding.impl.SecretBuildWrapper
 import org.jenkinsci.plugins.managedscripts.PowerShellConfig
 import org.jenkinsci.plugins.scriptsecurity.scripts.ScriptApproval
 import org.jenkinsci.plugins.scriptsecurity.scripts.languages.GroovyLanguage
@@ -47,6 +49,7 @@ import org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject
 import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
+import org.jvnet.hudson.plugins.shelveproject.ShelvedProjectsAction
 import org.jvnet.hudson.test.BuildWatcher
 import org.jvnet.hudson.test.JenkinsRule
 import org.jvnet.hudson.test.MockAuthorizationStrategy
@@ -842,6 +845,94 @@ folder('folder-a/folder-b') {
         then:
         jenkinsRule.instance.getItemByFullName('test-job', AbstractProject).getAction(SeedJobAction) == null
         jenkinsRule.instance.getDescriptorByType(DescriptorImpl).generatedJobMap.get('test-job') == null
+    }
+
+    def 'SHELVE archives jobs before empty folders and leaves unrelated jobs alone'() {
+        given:
+        FreeStyleProject seed = jenkinsRule.createFreeStyleProject('seed')
+        runBuild(seed, new ExecuteDslScripts("""
+            folder('team')
+            folder('team/old')
+            job('team/old/generated')
+            job('current')
+        """))
+        Folder team = jenkinsRule.instance.getItem('team')
+        FreeStyleProject manual = team.createProject(FreeStyleProject, 'manual')
+
+        when:
+        ExecuteDslScripts builder = new ExecuteDslScripts("job('current')")
+        builder.removedJobAction = RemovedJobAction.SHELVE
+        FreeStyleBuild build = runBuild(seed, builder)
+
+        then:
+        jenkinsRule.instance.getItemByFullName('team/old') == null
+        jenkinsRule.instance.getItemByFullName('team/manual') == manual
+        jenkinsRule.instance.getItem('current') != null
+        String log = JenkinsRule.getLog(build)
+        log.contains('Shelved team/old/generated')
+        log.contains('Keeping non-empty folder team')
+        def archives = new ShelvedProjectsAction().shelvedProjects
+        archives*.projectName.sort() == ['team/old', 'team/old/generated']
+
+        when:
+        File archive = archives.find { it.projectName == 'team/old/generated' }.archive
+        FilePath restored = new FilePath(temporaryFolder.newFolder())
+        new FilePath(archive).untar(restored, FilePath.TarCompression.GZIP)
+
+        then:
+        restored.child('team/jobs/old/jobs/generated/config.xml').exists()
+        restored.child('team/jobs/old/config.xml').exists()
+        !restored.child('team/jobs/manual/config.xml').exists()
+    }
+
+    def 'SHELVE fails visibly and retries when the archive cannot be written'() {
+        given:
+        FreeStyleProject seed = jenkinsRule.createFreeStyleProject('seed')
+        runBuild(seed, new ExecuteDslScripts(SCRIPT))
+        File blocked = new File(jenkinsRule.instance.rootDir, 'shelvedProjects')
+        assert blocked.createNewFile()
+        ExecuteDslScripts builder = new ExecuteDslScripts('// no longer referenced')
+        builder.removedJobAction = RemovedJobAction.SHELVE
+        seed.buildersList.replace(builder)
+
+        when:
+        FreeStyleBuild build = seed.scheduleBuild2(0).get()
+
+        then:
+        build.result == FAILURE
+        JenkinsRule.getLog(build).contains('Failed to shelve test-job')
+        !JenkinsRule.getLog(build).contains('Shelved test-job')
+        jenkinsRule.instance.getItem('test-job') != null
+
+        when:
+        assert blocked.delete()
+        runBuild(seed, builder)
+
+        then:
+        jenkinsRule.instance.getItem('test-job') == null
+        new ShelvedProjectsAction().shelvedProjects*.projectName == ['test-job']
+    }
+
+    def 'SHELVE checks delete permission before archiving a job'() {
+        given:
+        FreeStyleProject seed = jenkinsRule.createFreeStyleProject('seed')
+        runBuild(seed, new ExecuteDslScripts(SCRIPT))
+        jenkinsRule.instance.securityRealm = jenkinsRule.createDummySecurityRealm()
+        jenkinsRule.instance.authorizationStrategy = new MockAuthorizationStrategy()
+                .grant(Jenkins.READ, Item.READ, Item.CONFIGURE, Computer.BUILD).everywhere().to('dev')
+        setupQIA('dev', seed)
+        ExecuteDslScripts builder = new ExecuteDslScripts(scriptText: '// no longer referenced', sandbox: true)
+        builder.removedJobAction = RemovedJobAction.SHELVE
+        seed.buildersList.replace(builder)
+
+        when:
+        FreeStyleBuild build = seed.scheduleBuild2(0).get()
+
+        then:
+        build.result == FAILURE
+        JenkinsRule.getLog(build).contains('Job/Delete')
+        jenkinsRule.instance.getItem('test-job') != null
+        new ShelvedProjectsAction().shelvedProjects.empty
     }
 
     def 'DISABLE affects unreferenced multibranch and freestyle jobs but skips plain folders'() {
@@ -1773,6 +1864,36 @@ folder('folder-a/folder-b') {
         then:
         build.result == SUCCESS
         assert ScriptApproval.get().pendingScripts*.script == []
+    }
+
+    def 'bind an SSH private key through the dynamic DSL'() {
+        given:
+        FreeStyleProject seed = jenkinsRule.createFreeStyleProject('seed')
+
+        when:
+        runBuild(seed, new ExecuteDslScripts('''
+            job('deploy') {
+                wrappers {
+                    credentialsBinding {
+                        sshUserPrivateKey {
+                            credentialsId('deploy-key')
+                            keyFileVariable('SSH_KEY_FILE')
+                            usernameVariable('SSH_USER')
+                            passphraseVariable('SSH_PASSPHRASE')
+                        }
+                    }
+                }
+            }
+        '''))
+
+        then:
+        FreeStyleProject job = jenkinsRule.instance.getItem('deploy') as FreeStyleProject
+        SecretBuildWrapper wrapper = job.buildWrappersList.get(SecretBuildWrapper)
+        SSHUserPrivateKeyBinding binding = wrapper.bindings[0] as SSHUserPrivateKeyBinding
+        binding.credentialsId == 'deploy-key'
+        binding.keyFileVariable == 'SSH_KEY_FILE'
+        binding.usernameVariable == 'SSH_USER'
+        binding.passphraseVariable == 'SSH_PASSPHRASE'
     }
 
     def 'run script with dynamic DSL in sandbox'() {

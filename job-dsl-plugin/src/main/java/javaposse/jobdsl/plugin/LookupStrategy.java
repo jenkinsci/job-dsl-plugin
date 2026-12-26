@@ -38,12 +38,16 @@ public enum LookupStrategy {
      * @return the item for the given path
      */
     public <T extends Item> T getItem(Item seedJob, String path, Class<T> type) {
-        String fullName = path.startsWith("/") ? path : getContext(seedJob).getFullName() + "/" + path;
-        String normalizePath = normalizePath(fullName);
+        String normalizePath = getFullName(seedJob, path);
         if (normalizePath == null) {
             return null;
         }
         return Jenkins.get().getItemByFullName(normalizePath, type);
+    }
+
+    String getFullName(Item seedJob, String path) {
+        String fullName = path.startsWith("/") ? path : getContext(seedJob).getFullName() + "/" + path;
+        return normalizePath(fullName);
     }
 
     /**

@@ -4,7 +4,7 @@ import javaposse.jobdsl.dsl.Context
 import javaposse.jobdsl.dsl.Preconditions
 
 class DslContext implements Context {
-    private static final Set<String> REMOVE_JOB_ACTIONS = ['IGNORE', 'DISABLE', 'DELETE']
+    private static final Set<String> REMOVE_JOB_ACTIONS = ['IGNORE', 'DISABLE', 'DELETE', 'SHELVE']
     private static final Set<String> REMOVE_VIEW_ACTIONS = ['IGNORE', 'DELETE']
     private static final Set<String> LOOKUP_STRATEGIES = ['JENKINS_ROOT', 'SEED_JOB']
 
@@ -13,6 +13,7 @@ class DslContext implements Context {
     String removedViewAction = 'IGNORE'
     List<String> externalScripts = []
     boolean ignoreExisting = false
+    boolean dryRun
     String additionalClasspath
     String lookupStrategy = 'JENKINS_ROOT'
 
@@ -48,9 +49,18 @@ class DslContext implements Context {
     }
 
     /**
-     * Specifies the action to be taken for job that have been removed from DSL scripts.
+     * Runs the scripts and previews generated changes without applying them. Defaults to {@code false}.
+     * Script code still runs and can have side effects.
+     */
+    void dryRun(boolean enabled = true) {
+        this.dryRun = enabled
+    }
+
+    /**
+     * Specifies the action to take for jobs removed from DSL scripts.
      *
-     * Must be one of {@code 'IGNORE'} (default), {@code 'DISABLE'} or {@code 'DELETE'}.
+     * Must be one of {@code 'IGNORE'} (default), {@code 'DISABLE'}, {@code 'DELETE'} or {@code 'SHELVE'}.
+     * Shelving requires the Shelve Project plugin.
      */
     void removeAction(String action) {
         Preconditions.checkArgument(

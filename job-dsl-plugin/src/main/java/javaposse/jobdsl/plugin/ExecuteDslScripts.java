@@ -17,6 +17,7 @@ import hudson.ExtensionList;
 import hudson.ExtensionListListener;
 import hudson.FilePath;
 import hudson.Launcher;
+import hudson.PluginWrapper;
 import hudson.Util;
 import hudson.model.AbstractBuild;
 import hudson.model.AbstractItem;
@@ -30,14 +31,17 @@ import hudson.model.TaskListener;
 import hudson.model.View;
 import hudson.model.ViewGroup;
 import hudson.tasks.Builder;
+import hudson.util.VersionNumber;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javaposse.jobdsl.dsl.DslException;
@@ -75,6 +79,7 @@ import org.kohsuke.stapler.DataBoundSetter;
  */
 public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
     private static final Logger LOGGER = Logger.getLogger(ExecuteDslScripts.class.getName());
+    private static final String SHELVE_VERSION = "3.3196.v0052de37a_8d3";
 
     private static volatile boolean rebootRequired;
 
@@ -96,6 +101,8 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
     private boolean sandbox;
 
     private boolean ignoreExisting;
+
+    private boolean dryRun;
 
     private boolean ignoreMissingFiles;
 
@@ -203,6 +210,15 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
         this.ignoreExisting = ignoreExisting;
     }
 
+    public boolean isDryRun() {
+        return dryRun;
+    }
+
+    @DataBoundSetter
+    public void setDryRun(boolean dryRun) {
+        this.dryRun = dryRun;
+    }
+
     public boolean isFailOnMissingPlugin() {
         return failOnMissingPlugin;
     }
@@ -228,6 +244,13 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
     @DataBoundSetter
     public void setUnstableOnDeprecation(boolean unstableOnDeprecation) {
         this.unstableOnDeprecation = unstableOnDeprecation;
+    }
+
+    static boolean isShelvingAvailable() {
+        PluginWrapper plugin = Jenkins.get().getPluginManager().getPlugin("shelve-project-plugin");
+        return plugin != null
+                && plugin.isActive()
+                && !plugin.getVersionNumber().isOlderThan(new VersionNumber(SHELVE_VERSION));
     }
 
     public RemovedJobAction getRemovedJobAction() {
@@ -319,6 +342,9 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
             @NonNull Launcher launcher,
             @NonNull TaskListener listener)
             throws InterruptedException, IOException {
+        if (removedJobAction == RemovedJobAction.SHELVE && !isShelvingAvailable()) {
+            throw new AbortException("Shelving requires Shelve Project plugin " + SHELVE_VERSION + " or later.");
+        }
         try {
             EnvVars env = run.getEnvironment(listener);
             if (run instanceof AbstractBuild) {
@@ -329,9 +355,18 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
             if (additionalParameters != null) {
                 binding.putAll(additionalParameters);
             }
+            DryRun preview = null;
+            if (dryRun) {
+                listener.getLogger().println("Job DSL dry run. Generated changes will not be applied.");
+                binding.put("DRY_RUN", true);
+                preview = new DryRun(listener.getLogger(), run.getParent(), getLookupStrategy());
+            } else {
+                binding.putIfAbsent("DRY_RUN", false);
+            }
 
             JenkinsJobManagement jenkinsJobManagement =
                     new JenkinsJobManagement(listener.getLogger(), binding, run, workspace, getLookupStrategy());
+            jenkinsJobManagement.setDryRun(preview);
             jenkinsJobManagement.setFailOnMissingPlugin(failOnMissingPlugin);
             jenkinsJobManagement.setFailOnSeedCollision(failOnSeedCollision);
             jenkinsJobManagement.setUnstableOnDeprecation(unstableOnDeprecation);
@@ -361,7 +396,16 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
                     dslScriptLoader = new JenkinsDslScriptLoader(jobManagement);
                 }
 
+                dslScriptLoader.setDryRun(preview);
                 GeneratedItems generatedItems = dslScriptLoader.runScripts(scriptRequests);
+                if (preview != null) {
+                    previewRemovals(run, generatedItems, preview);
+                    if (run.getAction(DryRun.History.class) == null
+                            && run.getParent().getAction(GeneratedJobsAction.class) != null) {
+                        run.addAction(new DryRun.History());
+                    }
+                    return;
+                }
                 Set<GeneratedJob> freshJobs = generatedItems.getJobs();
                 Set<GeneratedView> freshViews = generatedItems.getViews();
                 Set<GeneratedConfigFile> freshConfigFiles = generatedItems.getConfigFiles();
@@ -378,11 +422,7 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
                         listener,
                         new HashSet<>(
                                 run.getAction(GeneratedJobsBuildAction.class).getModifiedObjects()));
-                updateGeneratedJobs(
-                        run.getParent(),
-                        listener,
-                        new HashSet<>(
-                                run.getAction(GeneratedJobsBuildAction.class).getModifiedObjects()));
+                updateGeneratedJobs(run.getParent(), listener, run.getAction(GeneratedJobsBuildAction.class));
                 updateGeneratedViews(
                         run.getParent(),
                         listener,
@@ -405,6 +445,45 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
             }
             LOGGER.log(Level.FINE, String.format("Exception while processing DSL scripts: %s", e.getMessage()), e);
             throw new AbortException(e.getMessage());
+        }
+    }
+
+    private static <T> Set<T> unreferenced(Set<T> previous, Set<T> proposed, GeneratedObjectsRunAction<T> applied) {
+        // As for an applied step, include items from earlier Job DSL steps in this build.
+        Set<T> removed = new LinkedHashSet<>(previous);
+        removed.removeAll(proposed);
+        if (applied != null) {
+            removed.removeAll(applied.getModifiedObjects());
+        }
+        return removed;
+    }
+
+    private void previewRemovals(Run<?, ?> run, GeneratedItems generated, DryRun preview) {
+        Job<?, ?> seed = run.getParent();
+        if (removedJobAction != RemovedJobAction.IGNORE) {
+            GeneratedJobsBuildAction applied = run.getAction(GeneratedJobsBuildAction.class);
+            Set<GeneratedJob> previous = extractGeneratedObjects(seed, GeneratedJobsAction.class);
+            for (GeneratedJob job : unreferenced(previous, generated.getJobs(), applied)) {
+                String name = job.getJobName();
+                Item item = getLookupStrategy().getItem(seed, name, Item.class);
+                if (item != null && !preview.wasRenamed(item)) {
+                    preview.report(removedJobAction.name().toLowerCase(java.util.Locale.ROOT) + " item", name);
+                }
+            }
+        }
+        if (removedViewAction == RemovedViewAction.DELETE) {
+            GeneratedViewsBuildAction applied = run.getAction(GeneratedViewsBuildAction.class);
+            Set<GeneratedView> previous = extractGeneratedObjects(seed, GeneratedViewsAction.class);
+            for (GeneratedView view : unreferenced(previous, generated.getViews(), applied)) {
+                preview.report("delete view", view.getName());
+            }
+        }
+        if (removedConfigFilesAction == RemovedConfigFilesAction.DELETE) {
+            GeneratedConfigFilesBuildAction applied = run.getAction(GeneratedConfigFilesBuildAction.class);
+            Set<GeneratedConfigFile> previous = extractGeneratedObjects(seed, GeneratedConfigFilesAction.class);
+            for (GeneratedConfigFile file : unreferenced(previous, generated.getConfigFiles(), applied)) {
+                preview.report("delete config file", file.getId());
+            }
         }
     }
 
@@ -484,15 +563,19 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
         return freshTemplates;
     }
 
-    private void updateGeneratedJobs(final Job seedJob, TaskListener listener, Set<GeneratedJob> freshJobs)
+    private void updateGeneratedJobs(final Job seedJob, TaskListener listener, GeneratedJobsBuildAction action)
             throws IOException, InterruptedException {
         // Update Project
+        Set<GeneratedJob> freshJobs = new HashSet<>(action.getModifiedObjects());
         Set<GeneratedJob> generatedJobs = extractGeneratedObjects(seedJob, GeneratedJobsAction.class);
         Set<GeneratedJob> added = Sets.difference(freshJobs, generatedJobs);
         Set<GeneratedJob> existing = Sets.intersection(generatedJobs, freshJobs);
         Set<GeneratedJob> unreferenced = Sets.difference(generatedJobs, freshJobs);
         Set<GeneratedJob> removed = new HashSet<>();
         Set<GeneratedJob> disabled = new HashSet<>();
+        // Resolve relative names before ordering children ahead of their parent folders.
+        Map<Item, GeneratedJob> toShelve =
+                new TreeMap<>(Comparator.comparing(Item::getFullName).reversed());
 
         logItems(listener, "Added items", added);
         logItems(listener, "Existing items", existing);
@@ -505,6 +588,8 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
                 if (removedJobAction == RemovedJobAction.DELETE) {
                     removedItem.delete();
                     removed.add(unreferencedJob);
+                } else if (removedJobAction == RemovedJobAction.SHELVE) {
+                    toShelve.put(removedItem, unreferencedJob);
                 } else if (removedItem instanceof ParameterizedJob<?, ?> project) {
                     project.checkPermission(Item.CONFIGURE);
                     project.makeDisabled(true);
@@ -514,6 +599,19 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
                     folder.makeDisabled(true);
                     disabled.add(unreferencedJob);
                 }
+            }
+        }
+
+        if (!toShelve.isEmpty()) {
+            try {
+                var items = toShelve.keySet().iterator();
+                while (items.hasNext()) {
+                    JobShelver.shelve(items.next(), listener);
+                    items.remove();
+                }
+            } finally {
+                // Keep failed and unprocessed items in the seed's history so a later build can retry.
+                action.addModifiedObjects(toShelve.values());
             }
         }
 

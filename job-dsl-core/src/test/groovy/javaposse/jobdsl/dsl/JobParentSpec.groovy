@@ -20,6 +20,9 @@ import javaposse.jobdsl.dsl.views.SectionedView
 import spock.lang.Specification
 
 import java.nio.charset.Charset
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class JobParentSpec extends Specification {
     private final JobParent parent = Spy(JobParent)
@@ -391,6 +394,46 @@ class JobParentSpec extends Specification {
 
         then:
         thrown(DslScriptException)
+    }
+
+    def 'keeps all independent registrations after concurrent workers finish'() {
+        setup:
+        JobParent seed = new JobParent() {
+            @Override
+            Object run() {
+                null
+            }
+        }
+        seed.jm = new MemoryJobManagement()
+        int workers = 4
+        int itemsPerWorker = 250
+        def pool = Executors.newFixedThreadPool(workers)
+        def start = new CyclicBarrier(workers)
+        def expected = (0..<(workers * itemsPerWorker)).collect { 'item-' + it }.sort()
+
+        when:
+        def tasks = (0..<workers).collect { int worker ->
+            pool.submit({
+                start.await(30, TimeUnit.SECONDS)
+                itemsPerWorker.times { int index ->
+                    String name = 'item-' + (worker * itemsPerWorker + index)
+                    Job job = seed.freeStyleJob(name)
+                    seed.listView(name)
+                    seed.userContent(name, new ByteArrayInputStream(new byte[0]))
+                    seed.queue(job)
+                }
+            } as Runnable)
+        }
+        tasks.each { it.get(30, TimeUnit.SECONDS) }
+
+        then:
+        seed.referencedJobs*.name.sort() == expected
+        seed.referencedViews*.name.sort() == expected
+        seed.referencedUserContents*.path.sort() == expected
+        seed.queueToBuild.sort(false) == expected
+
+        cleanup:
+        pool.shutdownNow()
     }
 
     def 'job is an alias for freeStyleJob'() {

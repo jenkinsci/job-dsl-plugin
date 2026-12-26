@@ -1,5 +1,6 @@
 package javaposse.jobdsl.dsl.helpers.publisher
 
+import groovy.xml.XmlUtil
 import javaposse.jobdsl.dsl.DslScriptException
 import javaposse.jobdsl.dsl.Item
 import javaposse.jobdsl.dsl.JobManagement
@@ -2146,6 +2147,86 @@ class PublisherContextSpec extends Specification {
         context.publisherNodes[0].succeedIfFound[0].value() == true
         context.publisherNodes[0].unstableIfFound[0].value() == true
         1 * jobManagement.requirePlugin('text-finder')
+    }
+
+    def 'postBuildTask keeps ordered log conditions together and separates scripts'() {
+        when:
+        context.postBuildTask {
+            task {
+                logText('Build was aborted', 'OR')
+                logText('Simulation.*started')
+                logText('Finished')
+                script('echo report')
+                escalateStatus()
+                runIfJobSuccessful()
+            }
+            task('BUILD SUCCESSFUL', 'echo success')
+        }
+
+        then:
+        def tasks = context.publisherNodes[0].tasks[0].'hudson.plugins.postbuildtask.TaskProperties'
+        tasks.size() == 2
+        with(tasks[0]) {
+            def conditions = logTexts[0].'hudson.plugins.postbuildtask.LogProperties'
+            conditions*.logText*.text() == ['Build was aborted', 'Simulation.*started', 'Finished']
+            conditions*.operator*.text() == ['OR', 'AND', 'AND']
+            script[0].value() == 'echo report'
+            EscalateStatus[0].value() == true
+            RunIfJobSuccessful[0].value() == true
+        }
+        with(tasks[1]) {
+            logTexts[0].children().size() == 1
+            logTexts[0].'hudson.plugins.postbuildtask.LogProperties'[0].logText[0].value() == 'BUILD SUCCESSFUL'
+            script[0].value() == 'echo success'
+            EscalateStatus[0].value() == false
+            RunIfJobSuccessful[0].value() == false
+        }
+        1 * jobManagement.requirePlugin('postbuild-task')
+    }
+
+    def 'postBuildTask uses the same defaults for single conditions in both forms'() {
+        when:
+        context.postBuildTask {
+            task('done', 'echo done')
+            task {
+                logText('done')
+                script('echo done')
+            }
+        }
+
+        then:
+        def tasks = context.publisherNodes[0].tasks[0].'hudson.plugins.postbuildtask.TaskProperties'
+        tasks.size() == 2
+        XmlUtil.serialize(tasks[0]) == XmlUtil.serialize(tasks[1])
+    }
+
+    def 'postBuildTask rejects invalid task definitions'() {
+        when:
+        context.postBuildTask {
+            task(configureTask)
+        }
+
+        then:
+        thrown(DslScriptException)
+        context.publisherNodes.empty
+
+        where:
+        configureTask << [
+            { script('echo test') },
+            { logText('pattern') },
+            {
+                logText('')
+                script('echo test')
+            },
+            {
+                logText('pattern', 'XOR')
+                script('echo test')
+            },
+            {
+                logText('pattern')
+                script('')
+            }
+        ]
     }
 
     def 'call postBuildTask with two arguments'() {
