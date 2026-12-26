@@ -628,7 +628,7 @@ class StepContext extends AbstractExtensibleContext {
                 }
             }
             loadParamsFromFile(context.parameterFile as boolean)
-            parameterFile(context.parameterFile)
+            parameterFile(context.parameterFile ?: '')
             if (context.remoteJenkinsUrl) {
                 remoteJenkinsUrl(context.remoteJenkinsUrl)
             }
