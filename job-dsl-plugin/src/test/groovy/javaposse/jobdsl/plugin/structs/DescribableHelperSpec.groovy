@@ -11,6 +11,7 @@ import javaposse.jobdsl.dsl.helpers.triggers.TriggerContext
 import javaposse.jobdsl.plugin.fixtures.ABean
 import javaposse.jobdsl.plugin.fixtures.ADuplicateBean
 import javaposse.jobdsl.plugin.fixtures.ADuplicateBuilder
+import javaposse.jobdsl.plugin.fixtures.AliasedBean
 import javaposse.jobdsl.plugin.fixtures.BDuplicateBuilder
 import javaposse.jobdsl.plugin.fixtures.Boolean
 import javaposse.jobdsl.plugin.fixtures.BrokenContext
@@ -241,6 +242,15 @@ class DescribableHelperSpec extends Specification {
         then:
         models.size() == 1
         models['foo'].type == FooTrigger
+    }
+
+    def 'only expose symbols that Structs can resolve as identifiers'() {
+        given:
+        DescribableModel model = new DescribableModel(AliasedBean)
+
+        expect:
+        DescribableHelper.findDescribableModels([model]) == [validAlias: model]
+        DescribableHelper.findDescribableModels([model], ['validAlias']) == [aliasedBean: model]
     }
 
     def 'models indexed by symbolic name without keywords'() {
