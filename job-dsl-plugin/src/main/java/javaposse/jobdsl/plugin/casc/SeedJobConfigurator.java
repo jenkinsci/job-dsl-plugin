@@ -14,6 +14,7 @@ import io.jenkins.plugins.casc.RootElementConfigurator;
 import io.jenkins.plugins.casc.impl.attributes.MultivaluedAttribute;
 import io.jenkins.plugins.casc.model.CNode;
 import io.jenkins.plugins.casc.model.Mapping;
+import io.jenkins.plugins.casc.model.Scalar;
 import java.io.File;
 import java.net.URL;
 import java.util.ArrayList;
@@ -130,7 +131,14 @@ public class SeedJobConfigurator implements RootElementConfigurator<GeneratedIte
                                                 new File(path.trim()).toURI().toURL());
                                     }
                                 } else {
-                                    sourceMapping.put(entry.getKey(), entry.getValue());
+                                    CNode value = entry.getValue();
+                                    if (value != null && value.getType() == CNode.Type.SCALAR) {
+                                        sourceMapping.put(
+                                                entry.getKey(),
+                                                new Scalar(revealSourceOrGetValue(value, context), value.getSource()));
+                                    } else {
+                                        sourceMapping.put(entry.getKey(), value);
+                                    }
                                 }
                             }
 
