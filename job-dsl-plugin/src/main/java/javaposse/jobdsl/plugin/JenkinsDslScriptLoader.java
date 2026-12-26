@@ -13,8 +13,14 @@ import org.jenkinsci.plugins.configfiles.GlobalConfigFiles;
  * @since 1.58
  */
 public class JenkinsDslScriptLoader extends AbstractDslScriptLoader<JenkinsJobParent, GeneratedItems> {
+    private DryRun dryRun;
+
     public JenkinsDslScriptLoader(JobManagement jobManagement) {
         super(jobManagement, JenkinsJobParent.class, GeneratedItems.class);
+    }
+
+    void setDryRun(DryRun dryRun) {
+        this.dryRun = dryRun;
     }
 
     @Override
@@ -28,7 +34,15 @@ public class JenkinsDslScriptLoader extends AbstractDslScriptLoader<JenkinsJobPa
                 Config config = (Config) o;
                 if (!(scriptRequest.getIgnoreExisting() && globalConfigFiles.getById(config.id) != null)) {
                     Jenkins.get().checkPermission(Jenkins.ADMINISTER);
-                    globalConfigFiles.save(config);
+                    if (dryRun == null) {
+                        globalConfigFiles.save(config);
+                    } else {
+                        dryRun.report(
+                                globalConfigFiles.getById(config.id) == null
+                                        ? "create config file"
+                                        : "update config file",
+                                config.id);
+                    }
                 }
                 generatedItems.getConfigFiles().add(new GeneratedConfigFile(config.id, config.name));
             }

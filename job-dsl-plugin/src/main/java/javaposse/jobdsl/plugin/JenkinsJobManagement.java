@@ -28,6 +28,7 @@ import hudson.model.Run;
 import hudson.model.TopLevelItem;
 import hudson.model.View;
 import hudson.model.ViewGroup;
+import hudson.security.AccessControlled;
 import hudson.slaves.Cloud;
 import hudson.util.Secret;
 import hudson.util.VersionNumber;
@@ -90,6 +91,7 @@ public class JenkinsJobManagement extends AbstractJobManagement {
     private boolean failOnMissingPlugin;
     private boolean failOnSeedCollision;
     private boolean unstableOnDeprecation;
+    private DryRun dryRun;
 
     public JenkinsJobManagement(
             PrintStream outputLogger,
@@ -107,6 +109,10 @@ public class JenkinsJobManagement extends AbstractJobManagement {
 
     public JenkinsJobManagement(PrintStream outputLogger, Map<String, ?> envVars, File workspace) {
         this(outputLogger, envVars, null, new FilePath(workspace.getAbsoluteFile()), LookupStrategy.JENKINS_ROOT);
+    }
+
+    void setDryRun(DryRun dryRun) {
+        this.dryRun = dryRun;
     }
 
     @SuppressWarnings("WeakerAccess") // JENKINS-45921
@@ -129,6 +135,13 @@ public class JenkinsJobManagement extends AbstractJobManagement {
 
         if (path.isEmpty()) {
             throw new JobConfigurationNotFoundException(path);
+        }
+
+        if (dryRun != null) {
+            String proposed = dryRun.getConfig(path);
+            if (proposed != null) {
+                return proposed;
+            }
         }
 
         try {
@@ -154,6 +167,13 @@ public class JenkinsJobManagement extends AbstractJobManagement {
         AbstractItem item = lookupStrategy.getItem(project, path, AbstractItem.class);
         String jobName = FilenameUtils.getName(path);
         Jenkins.checkGoodName(jobName);
+
+        if (dryRun != null && item == null) {
+            item = dryRun.renamedItem(path);
+            if (item == null && ignoreExisting && dryRun.getConfig(path) != null) {
+                return false;
+            }
+        }
 
         if (item == null) {
             createNewItem(path, dslItem);
@@ -190,24 +210,37 @@ public class JenkinsJobManagement extends AbstractJobManagement {
             InputStream inputStream = new ByteArrayInputStream(config.getBytes(UTF_8));
 
             ItemGroup parent = lookupStrategy.getParent(project, path);
+            if (dryRun != null && parent == null && dryRun.hasParent(path)) {
+                dryRun.report("create view", path);
+                return;
+            }
             if (parent instanceof ViewGroup) {
                 ViewGroup parentGroup = (ViewGroup) parent;
                 View view = parentGroup.getView(viewBaseName);
-                if (view != null && viewTypeChanged(view, inputStream)) {
+                boolean replace = view != null && viewTypeChanged(view, inputStream);
+                if (replace && dryRun == null) {
                     parentGroup.deleteView(view);
-                    view = null;
                 }
-                if (view == null) {
-                    if (parent instanceof ModifiableViewGroup) {
-                        ((ModifiableViewGroup) parent).checkPermission(View.CREATE);
-                        ((ModifiableViewGroup) parent).addView(createViewFromXML(viewBaseName, inputStream));
+                if (view == null || replace) {
+                    if (parent instanceof ModifiableViewGroup group) {
+                        group.checkPermission(View.CREATE);
+                        if (dryRun != null) {
+                            dryRun.report(replace ? "replace view" : "create view", path);
+                        } else {
+                            group.addView(createViewFromXML(viewBaseName, inputStream));
+                        }
                     } else {
                         throw new DslException(format(
                                 Messages.CreateView_UnsupportedParent(), parent.getFullName(), parent.getClass()));
                     }
                 } else if (!ignoreExisting) {
-                    inputStream.reset();
-                    view.updateByXml(new StreamSource(inputStream));
+                    if (dryRun != null) {
+                        view.checkPermission(View.CONFIGURE);
+                        dryRun.report("update view", path);
+                    } else {
+                        inputStream.reset();
+                        view.updateByXml(new StreamSource(inputStream));
+                    }
                 }
             } else if (parent == null) {
                 throw new DslException(format(Messages.CreateView_UnknownParent(), path));
@@ -227,6 +260,10 @@ public class JenkinsJobManagement extends AbstractJobManagement {
         try {
             FilePath file = Jenkins.get().getRootPath().child("userContent").child(userContent.getPath());
             if (!(file.exists() && ignoreExisting)) {
+                if (dryRun != null) {
+                    dryRun.report("write user content", userContent.getPath());
+                    return;
+                }
                 file.getParent().mkdirs();
                 file.copyFrom(userContent.getContent());
             }
@@ -250,6 +287,17 @@ public class JenkinsJobManagement extends AbstractJobManagement {
         validateNameArg(path);
 
         BuildableItem project = lookupStrategy.getItem(this.project, path, BuildableItem.class);
+        if (dryRun != null) {
+            if (project != null) {
+                project.checkPermission(Item.BUILD);
+            }
+            if (project != null || dryRun.getConfig(path) != null) {
+                dryRun.report("queue", path);
+            } else {
+                logWarning("No job to queue named " + path);
+            }
+            return;
+        }
         project.checkPermission(Item.BUILD);
 
         LOGGER.log(Level.INFO, format("Scheduling build of %s from %s", path, project.getName()));
@@ -384,7 +432,12 @@ public class JenkinsJobManagement extends AbstractJobManagement {
         Collection<Job> matchingJobs = Collections2.filter(
                 items, topLevelItem -> topLevelItem.getRelativeNameFrom(context).matches(previousNames));
         if (matchingJobs.size() == 1) {
-            renameJob(matchingJobs.iterator().next(), destination);
+            Job from = matchingJobs.iterator().next();
+            if (dryRun != null) {
+                dryRun.rename(from, destination);
+            } else {
+                renameJob(from, destination);
+            }
         } else if (matchingJobs.size() > 1) {
             throw new DslException(format(Messages.RenameJobMatching_MultipleJobsFound(), matchingJobs));
         }
@@ -611,7 +664,9 @@ public class JenkinsJobManagement extends AbstractJobManagement {
             }
             if (diff.identical()) {
                 LOGGER.log(Level.FINE, format("Item %s is identical", item.getName()));
-                notifyItemUpdated(item, dslItem);
+                if (dryRun == null) {
+                    notifyItemUpdated(item, dslItem);
+                }
                 return false;
             }
         } catch (Exception e) {
@@ -620,6 +675,12 @@ public class JenkinsJobManagement extends AbstractJobManagement {
         }
 
         checkItemType(item, dslItem);
+
+        if (dryRun != null) {
+            item.checkPermission(Item.CONFIGURE);
+            dryRun.record(dslItem, config, false);
+            return true;
+        }
 
         LOGGER.log(Level.FINE, format("Updating item %s as %s", item.getName(), config));
         Source streamSource = new StreamSource(new StringReader(config));
@@ -662,14 +723,21 @@ public class JenkinsJobManagement extends AbstractJobManagement {
 
     private void createNewItem(String path, javaposse.jobdsl.dsl.Item dslItem) {
         String config = dslItem.getXml();
-        LOGGER.log(Level.FINE, format("Creating item as %s", config));
-
         try {
-            InputStream is = new ByteArrayInputStream(config.getBytes(UTF_8));
-
             ItemGroup parent = lookupStrategy.getParent(project, path);
             String itemName = FilenameUtils.getName(path);
-            if (parent instanceof ModifiableTopLevelItemGroup group) {
+            if (dryRun != null && parent == null && dryRun.hasParent(path)) {
+                dryRun.record(dslItem, config, true);
+            } else if (parent instanceof ModifiableTopLevelItemGroup group) {
+                if (dryRun != null) {
+                    if (group instanceof AccessControlled controlled) {
+                        controlled.checkPermission(Item.CREATE);
+                    }
+                    dryRun.record(dslItem, config, true);
+                    return;
+                }
+                LOGGER.log(Level.FINE, format("Creating item as %s", config));
+                InputStream is = new ByteArrayInputStream(config.getBytes(UTF_8));
                 Item project = JobConfigHistoryListener.createProjectFromXML(group, itemName, is);
                 notifyItemCreated(project, dslItem);
             } else if (parent == null) {

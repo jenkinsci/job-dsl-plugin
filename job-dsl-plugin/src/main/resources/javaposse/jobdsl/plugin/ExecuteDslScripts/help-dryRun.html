@@ -1,0 +1,17 @@
+<div>
+    Run the DSL scripts and preview the changes in the build log. Job DSL reports the operations and names
+    of affected items without printing the generated XML. It does not save generated jobs, views, managed
+    files or user content, rename or remove items, or queue builds. A preview does not replace the last
+    applied list of generated items.
+    <p>
+        In Pipeline, use <code>jobDsl targets: 'jobs/*.groovy', dryRun: true</code>.
+        The script variable <code>DRY_RUN</code> is <code>true</code> during a preview.
+        Use it to skip side effects such as sending requests to external services.
+    </p>
+    <p>
+        The script and plugin extensions still run with the usual approvals and permissions.
+        Only run trusted scripts. Changes made directly by a script or extension are not rolled back.
+        Some errors, such as a plugin rejecting a configuration when it is saved, can only be detected
+        when applying the changes.
+    </p>
+</div>

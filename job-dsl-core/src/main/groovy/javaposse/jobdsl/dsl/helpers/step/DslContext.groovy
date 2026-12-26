@@ -13,6 +13,7 @@ class DslContext implements Context {
     String removedViewAction = 'IGNORE'
     List<String> externalScripts = []
     boolean ignoreExisting = false
+    boolean dryRun
     String additionalClasspath
     String lookupStrategy = 'JENKINS_ROOT'
 
@@ -45,6 +46,14 @@ class DslContext implements Context {
      */
     void ignoreExisting(boolean ignore = true) {
         this.ignoreExisting = ignore
+    }
+
+    /**
+     * Runs the scripts and previews generated changes without applying them. Defaults to {@code false}.
+     * Script code still runs and can have side effects.
+     */
+    void dryRun(boolean enabled = true) {
+        this.dryRun = enabled
     }
 
     /**

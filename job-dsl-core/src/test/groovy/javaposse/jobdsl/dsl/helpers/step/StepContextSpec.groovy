@@ -1183,6 +1183,17 @@ class StepContextSpec extends Specification {
         }
     }
 
+    def 'request a dry run for a generated seed job'() {
+        when:
+        context.dsl {
+            external('jobs/*.groovy')
+            dryRun()
+        }
+
+        then:
+        context.stepNodes[0].dryRun[0].value() == true
+    }
+
     def 'call dsl with external scripts and all options'() {
         when:
         context.dsl {
