@@ -11,6 +11,7 @@ import javaposse.jobdsl.dsl.DslException
 import javaposse.jobdsl.dsl.ExtensibleContext
 import jenkins.model.Jenkins
 import org.codehaus.groovy.syntax.Types
+import org.codehaus.groovy.tools.Utilities
 import org.jenkinsci.Symbol
 import org.jenkinsci.plugins.structs.SymbolLookup
 import org.jenkinsci.plugins.structs.describable.DescribableModel
@@ -209,7 +210,8 @@ class DescribableHelper {
         models.each { DescribableModel model ->
             Symbol symbol = getTypeForLookup(model)?.getAnnotation(Symbol)
             symbol?.value()?.each {
-                if (!duplicateSymbols.contains(it)) {
+                // Match SymbolLookup.find so the API Viewer can fall back to the class name.
+                if (Utilities.isJavaIdentifier(it) && !duplicateSymbols.contains(it)) {
                     if (result.containsKey(it)) {
                         duplicateSymbols << it
                         result.remove(it)
