@@ -88,3 +88,14 @@ job('awesome-job') {
     description("favorite job of ${SUPERHERO}")
 }
 ```
+
+You can also specify additional classpath entries per job definition using `classpath`.
+
+```yml
+jobs:
+  - file: ./jobdsl/job.groovy
+    classpath:
+      - ./jobdsl/shared
+```
+
+Like `file` paths, relative `classpath` entries are resolved relative to the current working directory of the Jenkins server (which is also retained in the classpath by default).
