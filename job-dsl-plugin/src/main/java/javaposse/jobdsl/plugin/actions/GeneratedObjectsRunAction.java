@@ -9,7 +9,8 @@ import jenkins.model.RunAction2;
 import jenkins.tasks.SimpleBuildStep;
 
 public abstract class GeneratedObjectsRunAction<T> implements RunAction2, SimpleBuildStep.LastBuildAction {
-    private final Set<T> modifiedObjects;
+    // XStream reads this field directly while saving a build. Never mutate a published set.
+    private volatile Set<T> modifiedObjects;
     protected transient Run owner;
 
     GeneratedObjectsRunAction(Collection<T> modifiedObjects) {
@@ -43,15 +44,19 @@ public abstract class GeneratedObjectsRunAction<T> implements RunAction2, Simple
 
     @SuppressWarnings("ConstantConditions") // modifiedObjects can be null when this is deserialized by XStream
     public Collection<T> getModifiedObjects() {
-        return modifiedObjects == null ? null : new TreeSet<>(modifiedObjects);
+        Set<T> snapshot = modifiedObjects;
+        return snapshot == null ? null : new TreeSet<>(snapshot);
     }
 
-    public void addModifiedObjects(Collection<T> modifiedObjects) {
+    public synchronized void addModifiedObjects(Collection<T> modifiedObjects) {
         if (this.modifiedObjects == null) {
             throw new IllegalStateException(
                     "Modified object should not be null. Probably wrong state after serialization/deserialization");
-        } else {
-            this.modifiedObjects.addAll(modifiedObjects);
+        }
+        if (!modifiedObjects.isEmpty()) {
+            Set<T> updated = new LinkedHashSet<>(this.modifiedObjects);
+            updated.addAll(modifiedObjects);
+            this.modifiedObjects = updated;
         }
     }
 }
