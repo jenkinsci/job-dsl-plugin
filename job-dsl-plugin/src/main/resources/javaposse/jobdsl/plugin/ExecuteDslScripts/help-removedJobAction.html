@@ -2,6 +2,13 @@
     Specifies what to do when a previously generated job is not referenced anymore.
 
     <p>
+        The seed compares the jobs generated so far in this build with the last completed build
+        that recorded generated jobs. Changing this setting does not apply a new action to jobs
+        already removed from that list. For example, switching from "Disable" to "Delete" leaves
+        a job disabled if the script already stopped generating it in the previous build.
+    </p>
+
+    <p>
         "Shelve" uses the <a href="https://plugins.jenkins.io/shelve-project-plugin/">Shelve Project plugin</a>
         to archive a job before removing it. Administrators can restore it from Shelved Projects.
         Jobs are shelved before their parent folders. Folders that still contain items are left in place.
