@@ -4,6 +4,7 @@ import javaposse.jobdsl.dsl.DslScriptException
 import javaposse.jobdsl.dsl.Item
 import javaposse.jobdsl.dsl.JobManagement
 import javaposse.jobdsl.dsl.helpers.LocalRepositoryLocation
+import javaposse.jobdsl.dsl.jobs.FreeStyleJob
 import spock.lang.Specification
 import spock.lang.Unroll
 
@@ -2438,7 +2439,7 @@ class StepContextSpec extends Specification {
                 CREDENTIALS__PLUGIN[0].value() == 'credentialsPlugin'
             }
             loadParamsFromFile[0].value() == false
-            parameterFile[0].value() == null
+            parameterFile[0].value() == ''
             abortTriggeredJob[0].value() == false
             maxConn[0].value() == 1
             enhancedLogging[0].value() == false
@@ -2488,7 +2489,7 @@ class StepContextSpec extends Specification {
                 CREDENTIALS__PLUGIN[0].value() == 'credentialsPlugin'
             }
             loadParamsFromFile[0].value() == false
-            parameterFile[0].value() == null
+            parameterFile[0].value() == ''
             abortTriggeredJob[0].value() == false
             maxConn[0].value() == 1
             enhancedLogging[0].value() == false
@@ -2540,7 +2541,7 @@ class StepContextSpec extends Specification {
                 CREDENTIALS__PLUGIN[0].value() == 'credentialsPlugin'
             }
             loadParamsFromFile[0].value() == false
-            parameterFile[0].value() == null
+            parameterFile[0].value() == ''
             abortTriggeredJob[0].value() == false
             maxConn[0].value() == 1
             enhancedLogging[0].value() == false
@@ -2552,6 +2553,29 @@ class StepContextSpec extends Specification {
             queryString[0].value() == []
         }
         1 * jobManagement.requireMinimumPluginVersion('Parameterized-Remote-Trigger', '2.0')
+    }
+
+    def 'remoteTrigger only writes a parameter file path when one is configured'() {
+        given:
+        FreeStyleJob job = new FreeStyleJob(jobManagement, 'seeded')
+
+        when:
+        job.steps {
+            remoteTrigger('dev-ci', 'inline') {
+                parameter('version', '$releaseVersion')
+            }
+            remoteTrigger('dev-ci', 'file') {
+                parameterFile('build.properties')
+            }
+        }
+        def triggers = new XmlParser().parseText(job.xml).builders[0].children()
+
+        then:
+        triggers[0].parameters.text() == 'version=$releaseVersion'
+        triggers[0].loadParamsFromFile.text() == 'false'
+        triggers[0].parameterFile.text() == ''
+        triggers[1].loadParamsFromFile.text() == 'true'
+        triggers[1].parameterFile.text() == 'build.properties'
     }
 
     def 'call remoteTrigger without jenkins'() {
