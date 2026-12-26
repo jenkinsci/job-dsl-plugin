@@ -37,8 +37,7 @@ public class ConfigurationAsCodeTest {
     @Test
     public void fail_without_configured_classpath() throws Exception {
         ConfiguratorException e = configureYaml(
-                "jobs:\n"
-                        + "  - file: ./src/test/resources/javaposse/jobdsl/plugin/testjob-with-classpath.groovy\n");
+                "jobs:\n" + "  - file: ./src/test/resources/javaposse/jobdsl/plugin/testjob-with-classpath.groovy\n");
         Throwable cause = e.getCause();
         while (cause != null && cause.getCause() != null) {
             cause = cause.getCause();
@@ -49,27 +48,22 @@ public class ConfigurationAsCodeTest {
 
     @Test
     public void fail_with_missing_script_source() throws Exception {
-        ConfiguratorException e = configureYaml(
-                "jobs:\n"
-                        + "  - classpath:\n"
-                        + "      - ./test-resources/jobdsl/shared\n");
+        ConfiguratorException e =
+                configureYaml("jobs:\n" + "  - classpath:\n" + "      - ./test-resources/jobdsl/shared\n");
         assertThat(e.getMessage(), containsString("Job definition must contain exactly one script source"));
     }
 
     @Test
     public void fail_with_multiple_script_sources() throws Exception {
-        ConfiguratorException e = configureYaml(
-                "jobs:\n"
-                        + "  - script: job('a') {}\n"
-                        + "    file: ./src/test/resources/javaposse/jobdsl/plugin/testjob.groovy\n");
+        ConfiguratorException e = configureYaml("jobs:\n"
+                + "  - script: job('a') {}\n"
+                + "    file: ./src/test/resources/javaposse/jobdsl/plugin/testjob.groovy\n");
         assertThat(e.getMessage(), containsString("Job definition must contain exactly one script source"));
     }
 
     @Test
     public void fail_with_invalid_script_source_key() throws Exception {
-        ConfiguratorException e = configureYaml(
-                "jobs:\n"
-                        + "  - unknown: value\n");
+        ConfiguratorException e = configureYaml("jobs:\n" + "  - unknown: value\n");
         assertThat(e.getMessage(), containsString("Failed to retrieve job-dsl script"));
     }
 
