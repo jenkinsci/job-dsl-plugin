@@ -203,6 +203,9 @@ class StepContext extends AbstractExtensibleContext {
             usingScriptText(context.scriptText as boolean)
             scriptText(context.scriptText ?: '')
             ignoreExisting(context.ignoreExisting)
+            if (context.dryRun) {
+                dryRun(true)
+            }
             removedJobAction(context.removedJobAction)
             removedViewAction(context.removedViewAction)
             lookupStrategy(context.lookupStrategy)
