@@ -47,7 +47,15 @@ class StepEnvironmentVariableContext extends AbstractContext {
             builder.propertiesFilePath(propertiesFilePath)
         }
         if (props) {
-            builder.propertiesContent(props.join('\n'))
+            List<String> lines = props.collect { StepEnvironmentVariableContext.escapeLineBreaks(it.toString()) }
+            builder.propertiesContent(lines.join('\n'))
+        }
+    }
+
+    private static String escapeLineBreaks(String property) {
+        // EnvInject reads one property per line. An unpaired backslash would escape the newline marker.
+        property.replaceAll(/(?<!\\)(\\*)(?:\r\n?|\n)/) { String match, String backslashes ->
+            backslashes * 2 + '\\n'
         }
     }
 }

@@ -268,6 +268,42 @@ class JobSpec extends Specification {
         1 * jobManagement.requirePlugin('envinject')
     }
 
+    def 'multiline environment values stay in a single EnvInject property'() {
+        when:
+        job.environmentVariables([config: 'first\nsecond=two\n\nlast']) {
+            env 'another', 'line one\r\nline two\rline three'
+            env 'path', 'C:\\work\\folder'
+            env 'count', 3
+        }
+        String content = job.node.properties[0].'EnvInjectJobProperty'[0].info[0].propertiesContent[0].value()
+        Properties parsed = new Properties()
+        parsed.load(new StringReader(content))
+
+        then:
+        parsed.getProperty('config') == 'first\nsecond=two\n\nlast'
+        parsed.getProperty('another') == 'line one\nline two\nline three'
+        parsed.getProperty('count') == '3'
+        parsed.size() == 4
+        content.contains('path=C:\\work\\folder\n')
+        1 * jobManagement.requirePlugin('envinject')
+    }
+
+    def 'multiline environment values preserve a backslash before a newline'() {
+        when:
+        job.environmentVariables {
+            env 'text', 'first\\\nnext'
+            env 'escaped', 'one\\ntwo'
+        }
+        String content = job.node.properties[0].'EnvInjectJobProperty'[0].info[0].propertiesContent[0].value()
+        Properties parsed = new Properties()
+        parsed.load(new StringReader(content))
+
+        then:
+        parsed.getProperty('text') == 'first\\\nnext'
+        content.endsWith('escaped=one\\ntwo')
+        1 * jobManagement.requirePlugin('envinject')
+    }
+
     def 'environments work with context'() {
         when:
         job.environmentVariables {
