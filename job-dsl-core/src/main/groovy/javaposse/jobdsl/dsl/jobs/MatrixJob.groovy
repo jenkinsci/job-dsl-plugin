@@ -3,14 +3,28 @@ package javaposse.jobdsl.dsl.jobs
 import javaposse.jobdsl.dsl.ContextHelper
 import javaposse.jobdsl.dsl.DslContext
 import javaposse.jobdsl.dsl.JobManagement
+import javaposse.jobdsl.dsl.JobTypeMismatchException
 import javaposse.jobdsl.dsl.Project
 import javaposse.jobdsl.dsl.helpers.AxisContext
 
 import static javaposse.jobdsl.dsl.Preconditions.checkNotNull
+import static javaposse.jobdsl.dsl.Preconditions.checkNotNullOrEmpty
 
 class MatrixJob extends Project {
+    private boolean freeStyleTemplate
+
     MatrixJob(JobManagement jobManagement, String name) {
         super(jobManagement, name)
+    }
+
+    /**
+     * Starts with a freestyle job's configuration and the default matrix execution strategy.
+     * Define the axes in this job. Use {@code using} for a matrix template.
+     */
+    void usingFreeStyleTemplate(String templateName) {
+        checkNotNullOrEmpty(templateName, 'Template name must not be empty')
+        using(templateName)
+        freeStyleTemplate = true
     }
 
     /**
@@ -76,5 +90,20 @@ class MatrixJob extends Project {
                 ordinal continueOnUnstable ? 1 : 0
             }
         }
+    }
+
+    @Override
+    protected Node resolveTemplate(Node template, Node defaults) {
+        if (!freeStyleTemplate) {
+            return super.resolveTemplate(template, defaults)
+        }
+        if (template.name() != 'project') {
+            throw new JobTypeMismatchException(name, templateName, 'freestyle')
+        }
+        Node result = new Node(null, defaults.name())
+        template.children().each { result.append(it) }
+        result.append(defaults.axes[0])
+        result.append(defaults.executionStrategy[0])
+        result
     }
 }
