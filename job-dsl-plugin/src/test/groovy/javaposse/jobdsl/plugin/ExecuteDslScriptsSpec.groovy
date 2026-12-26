@@ -7,7 +7,6 @@ import hudson.FilePath
 import hudson.Util
 import hudson.model.AbstractItem
 import hudson.model.AbstractProject
-import hudson.model.BallColor
 import hudson.model.Computer
 import hudson.model.FreeStyleBuild
 import hudson.model.FreeStyleProject
@@ -1173,7 +1172,7 @@ folder('folder-a/folder-b') {
         item instanceof Folder
         FolderIcon icon = ((Folder) item).getIcon()
         icon instanceof BuildStatusFolderIcon
-        ((BuildStatusFolderIcon) icon).getIconClassName() == BallColor.NOTBUILT.getIconClassName()
+        ((BuildStatusFolderIcon) icon).getIconClassName() == 'symbol-status-nobuilt'
     }
 
     def createFolderWithEmojiIcon() {
