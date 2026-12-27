@@ -16,6 +16,7 @@ import hudson.model.Cause
 import hudson.model.Failure
 import hudson.model.FreeStyleBuild
 import hudson.model.FreeStyleProject
+import hudson.model.Items
 import hudson.model.Job
 import hudson.model.ListView
 import hudson.model.Run
@@ -38,6 +39,8 @@ import javaposse.jobdsl.plugin.fixtures.TestContextExtensionPoint
 import javaposse.jobdsl.plugin.fixtures.TestContextExtensionPoint2
 import jenkins.model.Jenkins
 import org.custommonkey.xmlunit.XMLUnit
+import org.jenkinsci.plugins.configfiles.custom.CustomConfig
+import org.jenkinsci.plugins.configfiles.folder.FolderConfigFileProperty
 import org.jenkinsci.plugins.workflow.multibranch.WorkflowBranchProjectFactory
 import org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject
 import org.junit.Rule
@@ -46,6 +49,7 @@ import org.jvnet.hudson.test.WithoutJenkins
 import org.w3c.dom.Document
 import spock.lang.IgnoreIf
 import spock.lang.Specification
+import spock.lang.Unroll
 
 import static hudson.model.Result.UNSTABLE
 import static java.nio.charset.StandardCharsets.UTF_8
@@ -858,6 +862,74 @@ class JenkinsJobManagementSpec extends Specification {
         then:
         def actual = jenkinsRule.jenkins.getItem('folder')
         actual.properties.size() == 1
+    }
+
+    def 'createOrUpdateConfig should preserve config files if they exist on a Folder'() {
+        setup:
+        Folder folder = jenkinsRule.createProject(Folder, 'folder')
+        folder.addProperty(new FolderConfigFileProperty([new CustomConfig('my-id', 'my-name', null, 'my-content')]))
+
+        when:
+        jobManagement.createOrUpdateConfig(createItem('folder', '/folder.xml'), false)
+
+        then:
+        Folder actual = jenkinsRule.jenkins.getItem('folder') as Folder
+        actual.properties.size() == 1
+        actual.properties.get(FolderConfigFileProperty).getById('my-id').content == 'my-content'
+    }
+
+    def 'createOrUpdateConfig should preserve config files if they exist on a WorkflowMultiBranchProject'() {
+        setup:
+        WorkflowMultiBranchProject project = jenkinsRule.createProject(WorkflowMultiBranchProject, 'project')
+        project.addProperty(new FolderConfigFileProperty([new CustomConfig('my-id', 'my-name', null, 'my-content')]))
+
+        when:
+        jobManagement.createOrUpdateConfig(createItem('project', '/multibranch.xml'), false)
+
+        then:
+        WorkflowMultiBranchProject actual = jenkinsRule.jenkins.getItem('project') as WorkflowMultiBranchProject
+        actual.properties.get(FolderConfigFileProperty).getById('my-id').content == 'my-content'
+    }
+
+    @Unroll
+    def 'createOrUpdateConfig should not change the content of config files on a Folder (#description)'() {
+        setup:
+        Folder folder = jenkinsRule.createProject(Folder, 'folder')
+        folder.addProperty(new FolderConfigFileProperty([new CustomConfig('my-id', 'my-name', null, content)]))
+        Item item = createItem('folder', '/folder.xml')
+        item.configure { (it / 'description').value = 'new description' }
+
+        when:
+        jobManagement.createOrUpdateConfig(item, false)
+
+        then:
+        Folder actual = Items.load(jenkinsRule.jenkins, folder.rootDir) as Folder
+        actual.description == 'new description'
+        actual.properties.get(FolderConfigFileProperty).getById('my-id').content == content
+
+        where:
+        description         | content
+        'Windows line ends' | 'alpha\r\nbeta\r\n'
+        'only white space'  | '  \n\t'
+    }
+
+    def 'createOrUpdateConfig should use the config files from the script if it defines them'() {
+        setup:
+        Folder folder = jenkinsRule.createProject(Folder, 'folder')
+        folder.addProperty(new FolderConfigFileProperty([new CustomConfig('old-id', 'old-name', null, 'old-content')]))
+        Item item = createItem('folder', '/folder.xml')
+        String property = Items.XSTREAM2.toXML(
+                new FolderConfigFileProperty([new CustomConfig('new-id', 'new-name', null, 'new-content')])
+        )
+        item.configure { it / 'properties' << new XmlParser().parseText(property) }
+
+        when:
+        jobManagement.createOrUpdateConfig(item, false)
+
+        then:
+        Folder actual = jenkinsRule.jenkins.getItem('folder') as Folder
+        actual.properties.size() == 1
+        actual.properties.get(FolderConfigFileProperty).configs*.id == ['new-id']
     }
 
     def 'createOrUpdateConfig should ignore other properties on the Folder'() {
