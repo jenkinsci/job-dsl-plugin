@@ -131,3 +131,37 @@ for examples which could be used as a starting point.
 
 The Gradle build script can be combined with the one shown in [[IDE Support]] to enable IDE features like syntax
 highlighting for Job DSL scripts.
+
+## Testing scripts that import local classes
+
+Suppose `jobs/service.groovy` imports a helper from `jobs/common/Jobs.groovy`. The helper's package is
+`common`, so the class loader needs to look for packages under `jobs`. The test should run the job scripts
+and leave the helper classes out of the list of scripts to execute.
+
+Save the helper in `jobs/common/Jobs.groovy`.
+
+    package common
+
+    class Jobs {
+        static String buildName(String name) {
+            "${name}-build"
+        }
+    }
+
+Use it in `jobs/service.groovy`.
+
+    import common.Jobs
+
+    freeStyleJob(Jobs.buildName('service'))
+
+In `JobScriptsSpec.groovy`, add `import javaposse.jobdsl.dsl.ScriptRequest`. Replace the call to
+`runScript(file.text)` in the `when` block with these two lines to use `jobs` as the package root.
+
+    def request = new ScriptRequest(file.getText('UTF-8'), new File('jobs').toURI().toURL())
+    new DslScriptLoader(jobManagement).runScripts([request])
+
+In the `where` block, exclude the directory reserved for helpers.
+
+    file << new FileNameFinder().getFileNames('jobs', '**/*.groovy', 'common/**/*.groovy').collect { new File(it) }
+
+The test runs `service.groovy` and creates `service-build` in the test Jenkins instance.
