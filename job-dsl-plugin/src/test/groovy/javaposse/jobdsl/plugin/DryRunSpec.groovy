@@ -126,7 +126,7 @@ class DryRunSpec extends Specification {
         descriptor.templateJobMap.isEmpty()
     }
 
-    def 'a dry run does not report removals when only the spelling of a name changes'() {
+    def 'a dry run does not report removals when only the spelling of a path changes to #prefix'() {
         given:
         Folder folder = rule.jenkins.createProject(Folder, 'team')
         FreeStyleProject seed = folder.createProject(FreeStyleProject, 'seed')
@@ -141,12 +141,35 @@ class DryRunSpec extends Specification {
 
         when:
         step.dryRun = true
-        step.scriptText = "job('/team/app')\nlistView('/team/apps')"
+        step.scriptText = "job('${prefix}/app')\nlistView('${prefix}/apps')"
         def preview = rule.buildAndAssertSuccess(seed)
 
         then:
-        rule.assertLogContains('Would update view /team/apps', preview)
+        rule.assertLogContains("Would update view ${prefix}/apps", preview)
         rule.assertLogNotContains('Would delete', preview)
+
+        where:
+        prefix << ['/team', '//team', '/TEAM', '/team/', '../team']
+    }
+
+    def 'a dry run reports the removal of a view when the case of its own name changes'() {
+        given:
+        FreeStyleProject seed = rule.createFreeStyleProject('seed')
+        def step = new ExecuteDslScripts(
+                scriptText: "listView('apps')",
+                removedViewAction: RemovedViewAction.DELETE
+        )
+        seed.buildersList.add(step)
+        rule.buildAndAssertSuccess(seed)
+
+        when:
+        step.dryRun = true
+        step.scriptText = "listView('APPS')"
+        def preview = rule.buildAndAssertSuccess(seed)
+
+        then:
+        rule.assertLogContains('Would create view APPS', preview)
+        rule.assertLogContains('Would delete view apps', preview)
     }
 
     def 'a dry run still fails on invalid templates and missing folders'() {

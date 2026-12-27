@@ -69,6 +69,7 @@ import jenkins.model.ParameterizedJobMixIn.ParameterizedJob;
 import jenkins.tasks.SimpleBuildStep;
 import org.acegisecurity.AccessDeniedException;
 import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.jenkinsci.plugins.configfiles.GlobalConfigFiles;
 import org.jenkinsci.plugins.scriptsecurity.scripts.ApprovalContext;
 import org.jenkinsci.plugins.scriptsecurity.scripts.ScriptApproval;
@@ -469,23 +470,38 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
     }
 
     /**
-     * Scripts can refer to the same item by different paths, e.g. "job" and "/folder/job", so compare full names.
+     * Scripts can refer to the same item by different paths, e.g. "job", "/folder/job" and "//Folder/job". Look up the
+     * item in the same way as when creating, updating or deleting it, so that all of its paths have the same key.
+     */
+    private Function<GeneratedJob, String> jobKey(Job<?, ?> seedJob) {
+        return job -> {
+            Item item = getLookupStrategy().getItem(seedJob, job.getJobName(), Item.class);
+            String fullName = item == null ? getFullName(seedJob, job.getJobName()) : item.getFullName();
+            // Like GeneratedJob, ignore the case.
+            return fullName.toLowerCase(Locale.ROOT);
+        };
+    }
+
+    /**
+     * Jenkins ignores the case of the parent folder, but not the case of the view's own name.
+     */
+    private Function<GeneratedView, String> viewKey(Job<?, ?> seedJob) {
+        return view -> {
+            String name = FilenameUtils.getName(view.getName());
+            ItemGroup<?> parent = getLookupStrategy().getParent(seedJob, view.getName());
+            String parentName = parent == null
+                    ? StringUtils.removeEnd(getFullName(seedJob, view.getName()), name)
+                    : parent.getFullName() + "/";
+            return parentName.toLowerCase(Locale.ROOT) + name;
+        };
+    }
+
+    /**
+     * Returns the full name for a path that can't be looked up, e.g. because the item or its parent has been deleted.
      */
     private String getFullName(Job<?, ?> seedJob, String path) {
         String fullName = getLookupStrategy().getFullName(seedJob, path);
-        if (fullName == null) {
-            return path;
-        }
-        return fullName.startsWith("/") ? fullName.substring(1) : fullName;
-    }
-
-    private Function<GeneratedJob, String> jobKey(Job<?, ?> seedJob) {
-        // Like GeneratedJob, ignore the case.
-        return job -> getFullName(seedJob, job.getJobName()).toLowerCase(Locale.ROOT);
-    }
-
-    private Function<GeneratedView, String> viewKey(Job<?, ?> seedJob) {
-        return view -> getFullName(seedJob, view.getName());
+        return StringUtils.stripStart(fullName == null ? path : fullName, "/");
     }
 
     private void previewRemovals(Run<?, ?> run, GeneratedItems generated, DryRun preview) {
