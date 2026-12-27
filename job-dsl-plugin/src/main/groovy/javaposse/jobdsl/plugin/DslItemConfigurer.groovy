@@ -20,19 +20,27 @@ class DslItemConfigurer {
     }
 
     /**
-     * Merge the config files of a folder into a new {@link Item}'s properties, unless the item defines config files.
+     * Get the XML of an {@link Item} with the config files of a folder, unless the item defines config files.
+     *
+     * The files are inserted as Jenkins writes them. Parsing and printing them like the credentials would convert
+     * Windows line ends and empty the files that contain only white space.
      *
      * @param property the property that holds the config files of the folder
      * @param dslItem the DSL item to merge the config files into
+     * @return the XML of the item
      */
-    static void mergeConfigFiles(AbstractFolderProperty<?> property, Item dslItem) {
-        Node node = new XmlParser().parseText(XML_HEADER + Items.XSTREAM2.toXML(property))
-
+    static String mergeConfigFiles(AbstractFolderProperty<?> property, Item dslItem) {
+        String name = property.class.name
+        boolean defined = false
         dslItem.configure { p ->
             Node properties = p / 'properties'
-            if (!properties.children().any { it instanceof Node && it.name() == node.name() }) {
-                properties << node
+            defined = properties.children().any { it instanceof Node && it.name() == name }
+            if (!defined) {
+                properties.appendNode(name)
             }
         }
+
+        String xml = dslItem.xml
+        defined ? xml : xml.replace("<$name></$name>", Items.XSTREAM2.toXML(property))
     }
 }

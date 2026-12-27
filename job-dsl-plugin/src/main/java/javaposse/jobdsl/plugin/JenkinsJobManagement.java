@@ -619,8 +619,7 @@ public class JenkinsJobManagement extends AbstractJobManagement {
 
     private boolean updateExistingItem(AbstractItem item, javaposse.jobdsl.dsl.Item dslItem) {
         mergeCredentials(item, dslItem);
-        mergeConfigFiles(item, dslItem);
-        String config = dslItem.getXml();
+        String config = mergeConfigFiles(item, dslItem);
 
         item.checkPermission(Item.EXTENDED_READ);
 
@@ -823,19 +822,21 @@ public class JenkinsJobManagement extends AbstractJobManagement {
     }
 
     /**
-     * Keeps the files that users have added on the "Config Files" page of a folder, unless the script defines the files
-     * itself. Like credentials, they are not part of the folder's own configuration page.
+     * Returns the XML of the DSL item. It keeps the files that users have added on the "Config Files" page of a folder,
+     * unless the script defines the files itself. Like credentials, they are not part of the folder's own configuration
+     * page.
      */
-    private void mergeConfigFiles(AbstractItem item, javaposse.jobdsl.dsl.Item dslItem) {
+    private String mergeConfigFiles(AbstractItem item, javaposse.jobdsl.dsl.Item dslItem) {
         if (item instanceof AbstractFolder) {
             for (AbstractFolderProperty<?> property : ((AbstractFolder<?>) item).getProperties()) {
                 // The Config File Provider Plugin is optional, so its class must not be referenced here.
                 if (property.getClass().getName().equals(FOLDER_CONFIG_FILE_PROPERTY)) {
                     LOGGER.log(Level.FINE, format("Merging config files for %s", item.getName()));
-                    DslItemConfigurer.mergeConfigFiles(property, dslItem);
+                    return DslItemConfigurer.mergeConfigFiles(property, dslItem);
                 }
             }
         }
+        return dslItem.getXml();
     }
 
     @SuppressWarnings("unchecked")

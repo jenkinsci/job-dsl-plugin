@@ -49,6 +49,7 @@ import org.jvnet.hudson.test.WithoutJenkins
 import org.w3c.dom.Document
 import spock.lang.IgnoreIf
 import spock.lang.Specification
+import spock.lang.Unroll
 
 import static hudson.model.Result.UNSTABLE
 import static java.nio.charset.StandardCharsets.UTF_8
@@ -888,6 +889,28 @@ class JenkinsJobManagementSpec extends Specification {
         then:
         WorkflowMultiBranchProject actual = jenkinsRule.jenkins.getItem('project') as WorkflowMultiBranchProject
         actual.properties.get(FolderConfigFileProperty).getById('my-id').content == 'my-content'
+    }
+
+    @Unroll
+    def 'createOrUpdateConfig should not change the content of config files on a Folder (#description)'() {
+        setup:
+        Folder folder = jenkinsRule.createProject(Folder, 'folder')
+        folder.addProperty(new FolderConfigFileProperty([new CustomConfig('my-id', 'my-name', null, content)]))
+        Item item = createItem('folder', '/folder.xml')
+        item.configure { (it / 'description').value = 'new description' }
+
+        when:
+        jobManagement.createOrUpdateConfig(item, false)
+
+        then:
+        Folder actual = Items.load(jenkinsRule.jenkins, folder.rootDir) as Folder
+        actual.description == 'new description'
+        actual.properties.get(FolderConfigFileProperty).getById('my-id').content == content
+
+        where:
+        description         | content
+        'Windows line ends' | 'alpha\r\nbeta\r\n'
+        'only white space'  | '  \n\t'
     }
 
     def 'createOrUpdateConfig should use the config files from the script if it defines them'() {
