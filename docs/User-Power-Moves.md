@@ -4,10 +4,11 @@ When you get a little bit expert in your usage of the Job DSL and Plugin, you mi
 Before you push a new DSL script to Jenkins, it's helpful to run it locally and eyeball the resulting XML. To do this follow these steps:
 
     curl -O https://repo.jenkins-ci.org/releases/org/jenkins-ci/plugins/job-dsl-core/@version@/job-dsl-core-@version@-jar-with-dependencies.jar
-    java -jar job-dsl-core-@version@-jar-with-dependencies.jar sample.dsl.groovy
+    java -jar job-dsl-core-@version@-jar-with-dependencies.jar sample.groovy
 
 Replace the version number with the version of Job DSL that's installed in Jenkins to get comparable results. If you
-already have downloaded the JAR then you can ignore step 1.
+already have downloaded the JAR then you can ignore step 1. Use a valid Java identifier for the script name
+before the `.groovy` extension. For example, `sample.groovy` works, but `sample.dsl.groovy` contains an extra dot.
 
 What's going on here is that there's a static main method that can run the DSL, you just have to give it a filename. It'll output all the jobs' XML to the current directory. Likewise, if you use "using" (the templates-like feature) it'll look in the current directory for a file with the name of the job appended with ".xml" at the end of it.
 
@@ -15,7 +16,20 @@ By default the current directory is added to the classpath to be able to import 
 scripts, the classpath differs compared to running in Jenkins where the DSL script's directory is added to the
 classpath. Add the `-j` command line option to use the same behavior as when running in Jenkins:
 
-    java -jar job-dsl-core-@version@-jar-with-dependencies.jar -j sample.dsl.groovy
+    java -jar job-dsl-core-@version@-jar-with-dependencies.jar -j sample.groovy
+
+## Compile a script without running it
+
+Job DSL 1.82 replaced One-JAR with a Maven assembly. The `one-jar.main.class` system property no longer selects
+the main class. With `java -jar`, the Job DSL runner treats compiler options such as `--help` as script filenames.
+
+To run the bundled Groovy compiler, put the JAR on the classpath and specify the compiler's main class.
+The first command lists the options. The second writes the compiled classes to the `classes` directory.
+
+    java -cp job-dsl-core-@version@-jar-with-dependencies.jar org.codehaus.groovy.tools.FileSystemCompiler --help
+    java -cp job-dsl-core-@version@-jar-with-dependencies.jar org.codehaus.groovy.tools.FileSystemCompiler -d classes sample.groovy
+
+Compilation alone does not generate job XML or check that the DSL methods are available in Jenkins.
 
 # Create missing jobs at startup
 
