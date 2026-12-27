@@ -126,6 +126,29 @@ class DryRunSpec extends Specification {
         descriptor.templateJobMap.isEmpty()
     }
 
+    def 'a dry run does not report removals when only the spelling of a name changes'() {
+        given:
+        Folder folder = rule.jenkins.createProject(Folder, 'team')
+        FreeStyleProject seed = folder.createProject(FreeStyleProject, 'seed')
+        def step = new ExecuteDslScripts(
+                scriptText: "job('app')\nlistView('apps')",
+                lookupStrategy: LookupStrategy.SEED_JOB,
+                removedJobAction: RemovedJobAction.DELETE,
+                removedViewAction: RemovedViewAction.DELETE
+        )
+        seed.buildersList.add(step)
+        rule.buildAndAssertSuccess(seed)
+
+        when:
+        step.dryRun = true
+        step.scriptText = "job('/team/app')\nlistView('/team/apps')"
+        def preview = rule.buildAndAssertSuccess(seed)
+
+        then:
+        rule.assertLogContains('Would update view /team/apps', preview)
+        rule.assertLogNotContains('Would delete', preview)
+    }
+
     def 'a dry run still fails on invalid templates and missing folders'() {
         given:
         def seed = rule.createFreeStyleProject('seed')

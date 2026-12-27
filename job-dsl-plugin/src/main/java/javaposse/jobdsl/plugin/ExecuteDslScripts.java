@@ -39,11 +39,14 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 import javaposse.jobdsl.dsl.DslException;
 import javaposse.jobdsl.dsl.GeneratedConfigFile;
 import javaposse.jobdsl.dsl.GeneratedItems;
@@ -448,14 +451,41 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
         }
     }
 
-    private static <T> Set<T> unreferenced(Set<T> previous, Set<T> proposed, GeneratedObjectsRunAction<T> applied) {
+    private static <T> Set<T> unreferenced(
+            Set<T> previous, Set<T> proposed, GeneratedObjectsRunAction<T> applied, Function<T, String> key) {
         // As for an applied step, include items from earlier Job DSL steps in this build.
-        Set<T> removed = new LinkedHashSet<>(previous);
-        removed.removeAll(proposed);
+        Set<T> referenced = new HashSet<>(proposed);
         if (applied != null) {
-            removed.removeAll(applied.getModifiedObjects());
+            referenced.addAll(applied.getModifiedObjects());
         }
-        return removed;
+        return unreferenced(previous, referenced, key);
+    }
+
+    private static <T> Set<T> unreferenced(Set<T> previous, Set<T> referenced, Function<T, String> key) {
+        Set<String> referencedKeys = referenced.stream().map(key).collect(Collectors.toSet());
+        return previous.stream()
+                .filter(object -> !referencedKeys.contains(key.apply(object)))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /**
+     * Scripts can refer to the same item by different paths, e.g. "job" and "/folder/job", so compare full names.
+     */
+    private String getFullName(Job<?, ?> seedJob, String path) {
+        String fullName = getLookupStrategy().getFullName(seedJob, path);
+        if (fullName == null) {
+            return path;
+        }
+        return fullName.startsWith("/") ? fullName.substring(1) : fullName;
+    }
+
+    private Function<GeneratedJob, String> jobKey(Job<?, ?> seedJob) {
+        // Like GeneratedJob, ignore the case.
+        return job -> getFullName(seedJob, job.getJobName()).toLowerCase(Locale.ROOT);
+    }
+
+    private Function<GeneratedView, String> viewKey(Job<?, ?> seedJob) {
+        return view -> getFullName(seedJob, view.getName());
     }
 
     private void previewRemovals(Run<?, ?> run, GeneratedItems generated, DryRun preview) {
@@ -463,7 +493,7 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
         if (removedJobAction != RemovedJobAction.IGNORE) {
             GeneratedJobsBuildAction applied = run.getAction(GeneratedJobsBuildAction.class);
             Set<GeneratedJob> previous = extractGeneratedObjects(seed, GeneratedJobsAction.class);
-            for (GeneratedJob job : unreferenced(previous, generated.getJobs(), applied)) {
+            for (GeneratedJob job : unreferenced(previous, generated.getJobs(), applied, jobKey(seed))) {
                 String name = job.getJobName();
                 Item item = getLookupStrategy().getItem(seed, name, Item.class);
                 if (item != null && !preview.wasRenamed(item)) {
@@ -474,14 +504,15 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
         if (removedViewAction == RemovedViewAction.DELETE) {
             GeneratedViewsBuildAction applied = run.getAction(GeneratedViewsBuildAction.class);
             Set<GeneratedView> previous = extractGeneratedObjects(seed, GeneratedViewsAction.class);
-            for (GeneratedView view : unreferenced(previous, generated.getViews(), applied)) {
+            for (GeneratedView view : unreferenced(previous, generated.getViews(), applied, viewKey(seed))) {
                 preview.report("delete view", view.getName());
             }
         }
         if (removedConfigFilesAction == RemovedConfigFilesAction.DELETE) {
             GeneratedConfigFilesBuildAction applied = run.getAction(GeneratedConfigFilesBuildAction.class);
             Set<GeneratedConfigFile> previous = extractGeneratedObjects(seed, GeneratedConfigFilesAction.class);
-            for (GeneratedConfigFile file : unreferenced(previous, generated.getConfigFiles(), applied)) {
+            for (GeneratedConfigFile file :
+                    unreferenced(previous, generated.getConfigFiles(), applied, GeneratedConfigFile::getId)) {
                 preview.report("delete config file", file.getId());
             }
         }
@@ -570,7 +601,7 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
         Set<GeneratedJob> generatedJobs = extractGeneratedObjects(seedJob, GeneratedJobsAction.class);
         Set<GeneratedJob> added = Sets.difference(freshJobs, generatedJobs);
         Set<GeneratedJob> existing = Sets.intersection(generatedJobs, freshJobs);
-        Set<GeneratedJob> unreferenced = Sets.difference(generatedJobs, freshJobs);
+        Set<GeneratedJob> unreferenced = unreferenced(generatedJobs, freshJobs, jobKey(seedJob));
         Set<GeneratedJob> removed = new HashSet<>();
         Set<GeneratedJob> disabled = new HashSet<>();
         // Resolve relative names before ordering children ahead of their parent folders.
@@ -667,7 +698,7 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
         Set<GeneratedView> generatedViews = extractGeneratedObjects(seedJob, GeneratedViewsAction.class);
         Set<GeneratedView> added = Sets.difference(freshViews, generatedViews);
         Set<GeneratedView> existing = Sets.intersection(generatedViews, freshViews);
-        Set<GeneratedView> unreferenced = Sets.difference(generatedViews, freshViews);
+        Set<GeneratedView> unreferenced = unreferenced(generatedViews, freshViews, viewKey(seedJob));
         Set<GeneratedView> removed = new HashSet<>();
 
         logItems(listener, "Added views", added);

@@ -669,6 +669,41 @@ folder('folder-a/folder-b') {
         jenkinsRule.jenkins.getItemByFullName('folder/nestedFolder/some-job') == null
     }
 
+    def 'removed job action #action keeps a job when only the spelling of its name changes from #before to #after'() {
+        setup:
+        Folder folder = jenkinsRule.jenkins.createProject(Folder, 'folder')
+        FreeStyleProject seed = folder.createProject(FreeStyleProject, 'seed')
+
+        when:
+        ExecuteDslScripts builder1 = new ExecuteDslScripts("job('${before}')")
+        builder1.removedJobAction = action
+        builder1.lookupStrategy = lookupStrategy
+        runBuild(seed, builder1)
+        FreeStyleProject job = jenkinsRule.jenkins.getItemByFullName('folder/test-job', FreeStyleProject)
+        jenkinsRule.buildAndAssertSuccess(job)
+
+        and:
+        ExecuteDslScripts builder2 = new ExecuteDslScripts("job('${after}')")
+        builder2.removedJobAction = action
+        builder2.lookupStrategy = lookupStrategy
+        FreeStyleBuild build = runBuild(seed, builder2)
+
+        then:
+        jenkinsRule.jenkins.getItemByFullName('folder/test-job', FreeStyleProject).is(job)
+        job.lastBuild.number == 1
+        !job.disabled
+        !build.log.contains('Unreferenced items')
+        jenkinsRule.jenkins.getDescriptorByType(DescriptorImpl).generatedJobMap['folder/test-job']
+
+        where:
+        action                   | lookupStrategy              | before             | after
+        RemovedJobAction.DELETE  | LookupStrategy.JENKINS_ROOT | 'folder/test-job'  | '/folder/test-job'
+        RemovedJobAction.DELETE  | LookupStrategy.JENKINS_ROOT | '/folder/test-job' | 'folder/test-job'
+        RemovedJobAction.DELETE  | LookupStrategy.SEED_JOB     | 'test-job'         | '/folder/test-job'
+        RemovedJobAction.DISABLE | LookupStrategy.SEED_JOB     | 'test-job'         | '/folder/test-job'
+        RemovedJobAction.IGNORE  | LookupStrategy.SEED_JOB     | 'test-job'         | '/folder/test-job'
+    }
+
     def 'only use last build to calculate items to be deleted'() {
         setup:
         FreeStyleProject job = jenkinsRule.createFreeStyleProject('seed')
@@ -1439,6 +1474,27 @@ folder('folder-a/folder-b') {
         then:
         folder.getView('different-view') instanceof ListView
         folder.getView('test-view') == null
+    }
+
+    def 'removed view action keeps a view when only the spelling of its name changes'() {
+        setup:
+        Folder folder = jenkinsRule.jenkins.createProject(Folder, 'folder')
+        FreeStyleProject job = folder.createProject(FreeStyleProject, 'seed')
+
+        when:
+        ExecuteDslScripts builder1 = new ExecuteDslScripts('listView("test-view")')
+        builder1.removedViewAction = RemovedViewAction.DELETE
+        builder1.lookupStrategy = LookupStrategy.SEED_JOB
+        runBuild(job, builder1)
+
+        and:
+        ExecuteDslScripts builder2 = new ExecuteDslScripts('listView("/folder/test-view")')
+        builder2.removedViewAction = RemovedViewAction.DELETE
+        builder2.lookupStrategy = LookupStrategy.SEED_JOB
+        runBuild(job, builder2)
+
+        then:
+        folder.getView('test-view') instanceof ListView
     }
 
     def createFolder() {
