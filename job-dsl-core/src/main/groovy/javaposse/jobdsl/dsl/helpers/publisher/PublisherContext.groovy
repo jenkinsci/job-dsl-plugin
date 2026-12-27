@@ -1216,7 +1216,17 @@ class PublisherContext extends AbstractExtensibleContext {
     }
 
     /**
-     * Publishes OWASP dependency check results.
+     * Publishes OWASP Dependency-Check results using the legacy static analysis format.
+     * Dependency-Check 5.7.0 reads the report pattern but ignores the thresholds in this format.
+     * On a Freestyle job, set the thresholds with the Dynamic DSL inside {@code publishers}.
+     * <pre>
+     * dependencyCheckPublisher {
+     *     pattern('target/dependency-check-report.xml')
+     *     unstableTotalHigh(1)
+     *     failedTotalCritical(1)
+     *     stopBuild(true)
+     * }
+     * </pre>
      *
      * @since 1.17
      */
