@@ -306,8 +306,12 @@ Options:
 * `ignoreMissingFiles`: optional, defaults to `false`, set to `true` to ignore missing files or empty wildcards in
                         `targets`
 * `ignoreExisting`: optional, defaults to `false`, set to `true` to not update existing jobs and views
-* `removedJobAction`: optional, set to `'DELETE'` or `'DISABLE'` to delete or disable jobs that have been removed from
-                      DSL scripts, defaults to `'IGNORE'`
+* `dryRun` defaults to `false`. Set it to `true` to preview changes in the build log without applying them or replacing
+  the last list of generated items. The scripts and plugin extensions still run. Use the `DRY_RUN` script variable
+  to guard side effects such as calls to external services.
+* `removedJobAction` defaults to `'IGNORE'`. Choose `'DISABLE'`, `'DELETE'` or `'SHELVE'` for jobs that the seed
+  stops generating. Shelving requires the [Shelve Project plugin](https://plugins.jenkins.io/shelve-project-plugin/)
+  version `3.3196.v0052de37a_8d3` or later.
 * `removedViewAction`: optional, set to `'DELETE'` to delete views that have been removed from Job DSL scripts, defaults
                        to `'IGNORE'`
 * `removedConfigFilesAction`: optional, set to `'DELETE'` to delete config files that have been removed from Job DSL
@@ -322,7 +326,11 @@ Options:
              `true` to run the DSL scripts in a sandbox with limited abilities (see [[Script Security]]); this option
               will be ignored when script security for Job DSL is disabled on the "Configure Global Security" page
 
-> ⚠ **Note**: when using multiple Job DSL build steps in a single pipeline, set `removedJobAction`, `removedViewAction`
-> or `removedConfigFilesAction` to `DELETE` (or `DISABLE`) only for the last Job DSL build step. Otherwise jobs, views
-> or config files may be deleted and re-created (or disabled and re-enabled) and you may loose the job history of
-> generated jobs. See [JENKINS-44142](https://issue-redirect.jenkins.io/browse/JENKINS-44142) for details.
+> **When a Pipeline runs several Job DSL steps in sequence, leave all removal actions at `'IGNORE'` until the last
+> step.** Each step only knows about the items generated so far. An earlier step could delete a job that a later
+> step recreates, losing its build history. See [JENKINS-44142](https://issue-redirect.jenkins.io/browse/JENKINS-44142).
+
+The seed compares jobs generated in this build with the last completed build that recorded generated jobs.
+For example, if a seed stops generating a job and disables it, that job drops out of the recorded list.
+Switching to `'DELETE'` on the next run leaves the job disabled, even if it still appears in the seed's
+Generated Items history.
