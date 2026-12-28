@@ -325,8 +325,8 @@ class PublisherContext extends AbstractExtensibleContext {
                         exclZero(plot.excludeZero)
                         logarithmic(plot.logarithmic)
                         if (jobManagement.isMinimumPluginVersionInstalled('plot', '1.10')) {
-                            yaxisMinimum(plot.yAxisMinimum ?: '')
-                            yaxisMaximum(plot.yAxisMaximum ?: '')
+                            yaxisMinimum(plot.yAxisMinimum == null ? '' : plot.yAxisMinimum)
+                            yaxisMaximum(plot.yAxisMaximum == null ? '' : plot.yAxisMaximum)
                         }
                     }
                 }
