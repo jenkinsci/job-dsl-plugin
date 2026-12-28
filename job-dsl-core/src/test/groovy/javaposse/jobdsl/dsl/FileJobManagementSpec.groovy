@@ -78,17 +78,40 @@ class FileJobManagementSpec extends Specification {
         new File(tempFolder, 'foo.xml').text == 'bar'
     }
 
-    def 'createOrUpdateConfig creates config in folder'() {
+    def 'createOrUpdateConfig creates config in folder'(boolean ignoreExisting) {
         setup:
         Item item = Mock(Item, constructorArgs: [jobManagement, 'foo/bar'])
         item.xml >> 'baz'
 
         when:
-        boolean result = jobManagement.createOrUpdateConfig(item, false)
+        boolean result = jobManagement.createOrUpdateConfig(item, ignoreExisting)
 
         then:
         result
         new File(tempFolder, 'foo/bar.xml').text == 'baz'
+
+        where:
+        ignoreExisting << [false, true]
+    }
+
+    def 'createOrUpdateConfig respects ignoreExisting for an existing job'() {
+        given:
+        File config = new File(tempFolder, 'foo.xml')
+        config.write('original')
+        Item item = Mock(Item, constructorArgs: [jobManagement, 'foo'])
+        item.xml >> 'updated'
+
+        when:
+        boolean result = jobManagement.createOrUpdateConfig(item, ignoreExisting)
+
+        then:
+        result == expectedResult
+        config.text == expectedConfig
+
+        where:
+        ignoreExisting || expectedResult | expectedConfig
+        true           || false          | 'original'
+        false          || true           | 'updated'
     }
 
     def 'createOrUpdateView complains about missing name'(String name) {
@@ -121,12 +144,32 @@ class FileJobManagementSpec extends Specification {
         new File(tempFolder, 'foo.xml').text == 'bar'
     }
 
-    def 'createOrUpdateView creates config in folder'() {
+    def 'createOrUpdateView creates config in folder'(boolean ignoreExisting) {
         when:
-        jobManagement.createOrUpdateView('foo/bar', 'baz', false)
+        jobManagement.createOrUpdateView('foo/bar', 'baz', ignoreExisting)
 
         then:
         new File(tempFolder, 'foo/bar.xml').text == 'baz'
+
+        where:
+        ignoreExisting << [false, true]
+    }
+
+    def 'createOrUpdateView respects ignoreExisting for an existing view'() {
+        given:
+        File config = new File(tempFolder, 'foo.xml')
+        config.write('original')
+
+        when:
+        jobManagement.createOrUpdateView('foo', 'updated', ignoreExisting)
+
+        then:
+        config.text == expectedConfig
+
+        where:
+        ignoreExisting || expectedConfig
+        true           || 'original'
+        false          || 'updated'
     }
 
     def 'readFileInWorkspace returns file content'() {
