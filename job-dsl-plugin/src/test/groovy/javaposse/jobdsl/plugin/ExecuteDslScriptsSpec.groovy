@@ -833,6 +833,33 @@ folder('folder-a/folder-b') {
         seedReference.templateJobName == 'template'
     }
 
+    def 'SeedJobAction follows template changes on successive seed builds'() {
+        given:
+        FreeStyleProject seed = jenkinsRule.createFreeStyleProject('seed')
+        FreeStyleProject first = jenkinsRule.createFreeStyleProject('first')
+        FreeStyleProject second = jenkinsRule.createFreeStyleProject('second')
+        second.description = 'from second'
+        runBuild(seed, new ExecuteDslScripts("job('generated') { using('first') }"))
+        FreeStyleProject generated = jenkinsRule.instance.getItem('generated')
+        assert generated.getAction(SeedJobAction).templateJob == first
+
+        when:
+        FreeStyleBuild build = runBuild(seed, new ExecuteDslScripts("job('generated') { using('second') }"))
+
+        then:
+        generated.description == second.description
+        generated.getAction(SeedJobAction).templateJob == second
+        JenkinsRule.getLog(build).contains("template='second'")
+
+        when:
+        runBuild(seed, new ExecuteDslScripts("job('generated')"))
+
+        then:
+        SeedJobAction action = generated.getAction(SeedJobAction)
+        action.templateJob == null
+        action.seedJob == seed
+    }
+
     def "SeedJobAction is removed from ignored jobs"() {
         setup:
         FreeStyleProject seedJob = jenkinsRule.createFreeStyleProject('seed')
