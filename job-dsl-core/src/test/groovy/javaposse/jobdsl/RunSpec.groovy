@@ -18,9 +18,9 @@ class RunSpec extends Specification {
         Run.main(args as String[])
 
         then:
-        1 * handler.publish({ LogRecord record ->
+        1 * handler.publish { LogRecord record ->
             record.level == Level.SEVERE && record.message == 'Script name is required'
-        })
+        }
 
         cleanup:
         logger.removeHandler(handler)
