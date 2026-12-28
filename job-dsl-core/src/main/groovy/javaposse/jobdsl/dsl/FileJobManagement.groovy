@@ -48,6 +48,15 @@ class FileJobManagement extends MockJobManagement {
         writeConfig(viewName, ignoreExisting) { config }
     }
 
+    InputStream streamFileInWorkspace(String filePath) {
+        new FileInputStream(new File(root, filePath))
+    }
+
+    @Override
+    String readFileInWorkspace(String filePath) {
+        new File(root, filePath).text
+    }
+
     private boolean writeConfig(String name, boolean ignoreExisting, Closure<String> config) {
         File file = new File(root, name + ext)
         if (ignoreExisting && file.isFile()) {
@@ -57,14 +66,5 @@ class FileJobManagement extends MockJobManagement {
         file.parentFile.mkdirs()
         file.write(config.call())
         true
-    }
-
-    InputStream streamFileInWorkspace(String filePath) {
-        new FileInputStream(new File(root, filePath))
-    }
-
-    @Override
-    String readFileInWorkspace(String filePath) {
-        new File(root, filePath).text
     }
 }
