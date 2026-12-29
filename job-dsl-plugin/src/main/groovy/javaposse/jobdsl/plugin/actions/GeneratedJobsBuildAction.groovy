@@ -7,16 +7,13 @@ import javaposse.jobdsl.plugin.LookupStrategy
 
 import static javaposse.jobdsl.plugin.LookupStrategy.JENKINS_ROOT
 
-class GeneratedJobsBuildAction extends GeneratedObjectsRunAction<GeneratedJob> {
+class GeneratedJobsBuildAction extends GeneratedPathsRunAction<GeneratedJob> {
     @SuppressWarnings('UnnecessaryTransientModifier')
     @Deprecated
     private transient Set<GeneratedJob> modifiedJobs
 
-    protected final LookupStrategy lookupStrategy
-
     GeneratedJobsBuildAction(Collection<GeneratedJob> modifiedJobs, LookupStrategy lookupStrategy) {
-        super(modifiedJobs)
-        this.lookupStrategy = lookupStrategy
+        super(modifiedJobs, lookupStrategy)
     }
 
     Iterable<Item> getItems() {
@@ -33,6 +30,16 @@ class GeneratedJobsBuildAction extends GeneratedObjectsRunAction<GeneratedJob> {
     @Override
     Collection<? extends Action> getProjectActions() {
         Collections.singleton(new GeneratedJobsAction(owner.parent))
+    }
+
+    @Override
+    protected String getPath(GeneratedJob object) {
+        object.jobName
+    }
+
+    @Override
+    protected GeneratedJob withPath(GeneratedJob object, String path) {
+        new GeneratedJob(object.templateName, path)
     }
 
     @SuppressWarnings(['UnusedPrivateMethod', 'GroovyUnusedDeclaration'])

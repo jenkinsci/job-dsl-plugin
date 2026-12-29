@@ -18,16 +18,20 @@ abstract class GeneratedObjectsAction<T, B extends GeneratedObjectsRunAction<T>>
     }
 
     Set<T> findLastGeneratedObjects() {
+        findLastBuildAction()?.modifiedObjects ?: []
+    }
+
+    B findLastBuildAction() {
         for (Run run = job.lastBuild; run != null; run = run.previousBuild) {
             if (run.isBuilding()) {
                 continue
             }
             B action = run.getAction(buildActionClass)
             if (action != null && action.modifiedObjects != null) {
-                return action.modifiedObjects
+                return action
             }
         }
-        []
+        null
     }
 
     @SuppressWarnings('GroovyUnusedDeclaration') // used by some Jelly views
@@ -47,5 +51,11 @@ abstract class GeneratedObjectsAction<T, B extends GeneratedObjectsRunAction<T>>
             Job job, Class<A> actionType) {
         A action = job.getAction(actionType)
         action == null ? [] : action.findLastGeneratedObjects()
+    }
+
+    static
+    <T, B extends GeneratedObjectsRunAction<T>, A extends GeneratedObjectsAction<T, B>> B findLastBuildAction(
+            Job job, Class<A> actionType) {
+        job.getAction(actionType)?.findLastBuildAction()
     }
 }
