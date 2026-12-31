@@ -1,6 +1,7 @@
 package javaposse.jobdsl.plugin
 
 import com.cloudbees.hudson.plugins.folder.Folder
+import hudson.Util
 import hudson.model.FreeStyleBuild
 import hudson.model.FreeStyleProject
 import hudson.model.ListView
@@ -236,6 +237,47 @@ class MixedLookupStrategySpec extends Specification {
         two.getView('apps') instanceof View
         !one.getItem('app')
         two.getItem('app')
+    }
+
+    def 'a step using #first finds template #name when the next step uses #second'() {
+        given:
+        def template = team.createProject(FreeStyleProject, 'template')
+
+        when:
+        run(step(first, "job('/team/app') { using('$name') }"), step(second, "job('/other')"))
+
+        then:
+        generatedJobMap.keySet() == ['team/app', 'other'] as Set
+        generatedJobMap['team/app'].templateJobName == 'team/template'
+        templateDigests(name) == [digest(template)]
+
+        where:
+        first        | second       | name
+        SEED_JOB     | JENKINS_ROOT | 'template'
+        JENKINS_ROOT | SEED_JOB     | 'team/template'
+    }
+
+    def 'the digest of a template is kept when the next step finds another item with the same path'() {
+        given:
+        def template = team.createProject(FreeStyleProject, 'template')
+        def unrelated = rule.jenkins.createProject(FreeStyleProject, 'template')
+        unrelated.description = 'unrelated'
+        unrelated.save()
+
+        when:
+        run(step(SEED_JOB, "job('app') { using('template') }"), step(JENKINS_ROOT, NOTHING))
+
+        then:
+        digest(template) != digest(unrelated)
+        templateDigests('template') == [digest(template)]
+    }
+
+    private static String digest(FreeStyleProject project) {
+        Util.getDigestOf(project.configFile.file)
+    }
+
+    private List<String> templateDigests(String name) {
+        rule.jenkins.getDescriptorByType(DescriptorImpl).templateJobMap.get(name)*.digest
     }
 
     // Older versions stored the paths of all steps with the lookup strategy of the first step.
