@@ -569,7 +569,8 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
         Set<GeneratedJob> freshJobs = new HashSet<>(action.getModifiedObjects());
         Set<GeneratedJob> generatedJobs = extractGeneratedObjects(seedJob, GeneratedJobsAction.class);
         Set<GeneratedJob> added = Sets.difference(freshJobs, generatedJobs);
-        Set<GeneratedJob> existing = Sets.intersection(generatedJobs, freshJobs);
+        // GeneratedJob equality ignores the template. Keep the current build's instances.
+        Set<GeneratedJob> existing = Sets.intersection(freshJobs, generatedJobs);
         Set<GeneratedJob> unreferenced = Sets.difference(generatedJobs, freshJobs);
         Set<GeneratedJob> removed = new HashSet<>();
         Set<GeneratedJob> disabled = new HashSet<>();
@@ -619,7 +620,7 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
         logItems(listener, "Disabled items", disabled);
         logItems(listener, "Removed items", removed);
 
-        updateGeneratedJobMap(seedJob, Sets.union(added, existing), unreferenced);
+        updateGeneratedJobMap(seedJob, freshJobs, unreferenced);
     }
 
     private void updateGeneratedJobMap(
