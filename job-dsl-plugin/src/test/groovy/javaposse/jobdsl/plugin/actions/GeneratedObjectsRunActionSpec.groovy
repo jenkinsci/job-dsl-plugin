@@ -55,7 +55,7 @@ class GeneratedObjectsRunActionSpec extends Specification {
         saved.modifiedObjects*.jobName as Set == names as Set
         saved.modifiedObjects*.templateName.findAll() == ['template']
         saved.possibleLookupStrategies == [strategy] as Set
-        saved.getLookupStrategy(null) == strategy
+        saved.lookupStrategy == strategy
 
         where:
         first        | second       || strategy     | names

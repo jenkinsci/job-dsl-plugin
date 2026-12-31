@@ -467,11 +467,27 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
     private static <T> Set<T> unreferenced(
             GeneratedPathsRunAction<T> previous, Set<String> referenced, BiFunction<T, LookupStrategy, String> name) {
         if (previous == null) {
-            return Set.of();
+            return new LinkedHashSet<>();
         }
         return previous.getModifiedObjects().stream()
                 .filter(object -> previous.getPossibleLookupStrategies().stream()
                         .noneMatch(strategy -> referenced.contains(name.apply(object, strategy))))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /**
+     * Returns the objects for which a build of an older version didn't store enough information to find out which item
+     * has been generated. The other candidate can be an item which has never been managed by the seed job. The seed
+     * references can't tell, because older versions also looked up the paths of all steps with a single strategy.
+     */
+    private static <T> Set<T> ambiguous(
+            GeneratedPathsRunAction<T> previous, Set<T> objects, BiFunction<T, LookupStrategy, String> name) {
+        return objects.stream()
+                .filter(object -> previous.getPossibleLookupStrategies().stream()
+                                .map(strategy -> name.apply(object, strategy))
+                                .distinct()
+                                .count()
+                        > 1)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
@@ -521,9 +537,11 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
             Set<String> referenced = getFullNames(applied, jobName(seed));
             referenced.addAll(getFullNames(
                     new GeneratedJobsBuildAction(generated.getJobs(), getLookupStrategy()), jobName(seed)));
-            for (GeneratedJob job : unreferenced(previous, referenced, jobName(seed))) {
+            Set<GeneratedJob> unreferenced = unreferenced(previous, referenced, jobName(seed));
+            unreferenced.removeAll(ambiguous(previous, unreferenced, jobName(seed)));
+            for (GeneratedJob job : unreferenced) {
                 String name = job.getJobName();
-                Item item = previous.getLookupStrategy(getLookupStrategy()).getItem(seed, name, Item.class);
+                Item item = previous.getLookupStrategy().getItem(seed, name, Item.class);
                 if (item != null && !preview.wasRenamed(item)) {
                     preview.report(removedJobAction.name().toLowerCase(java.util.Locale.ROOT) + " item", name);
                 }
@@ -535,7 +553,9 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
             Set<String> referenced = getFullNames(applied, viewName(seed));
             referenced.addAll(getFullNames(
                     new GeneratedViewsBuildAction(generated.getViews(), getLookupStrategy()), viewName(seed)));
-            for (GeneratedView view : unreferenced(previous, referenced, viewName(seed))) {
+            Set<GeneratedView> unreferenced = unreferenced(previous, referenced, viewName(seed));
+            unreferenced.removeAll(ambiguous(previous, unreferenced, viewName(seed)));
+            for (GeneratedView view : unreferenced) {
                 preview.report("delete view", view.getName());
             }
         }
@@ -632,14 +652,13 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
         // Update Project
         Set<GeneratedJob> freshJobs = new HashSet<>(action.getModifiedObjects());
         GeneratedJobsBuildAction previous = findLastBuildAction(seedJob, GeneratedJobsAction.class);
-        LookupStrategy previousStrategy =
-                previous == null ? getLookupStrategy() : previous.getLookupStrategy(getLookupStrategy());
         Set<GeneratedJob> generatedJobs = extractGeneratedObjects(seedJob, GeneratedJobsAction.class);
         Set<GeneratedJob> added = Sets.difference(freshJobs, generatedJobs);
         // GeneratedJob equality ignores the template. Keep the current build's instances.
         Set<GeneratedJob> existing = Sets.intersection(freshJobs, generatedJobs);
         Set<GeneratedJob> unreferenced =
                 unreferenced(previous, getFullNames(action, jobName(seedJob)), jobName(seedJob));
+        Set<GeneratedJob> ambiguous = ambiguous(previous, unreferenced, jobName(seedJob));
         Set<GeneratedJob> removed = new HashSet<>();
         Set<GeneratedJob> disabled = new HashSet<>();
         // Resolve relative names before ordering children ahead of their parent folders.
@@ -651,8 +670,8 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
         logItems(listener, "Unreferenced items", unreferenced);
 
         // Update unreferenced jobs
-        for (GeneratedJob unreferencedJob : unreferenced) {
-            Item removedItem = previousStrategy.getItem(seedJob, unreferencedJob.getJobName(), Item.class);
+        for (GeneratedJob unreferencedJob : Sets.difference(unreferenced, ambiguous)) {
+            Item removedItem = previous.getLookupStrategy().getItem(seedJob, unreferencedJob.getJobName(), Item.class);
             if (removedItem != null && removedJobAction != RemovedJobAction.IGNORE) {
                 if (removedJobAction == RemovedJobAction.DELETE) {
                     removedItem.delete();
@@ -680,22 +699,25 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
                 }
             } finally {
                 // Keep failed and unprocessed items in the seed's history so a later build can retry.
-                action.addModifiedObjects(toShelve.values(), previousStrategy);
+                action.addModifiedObjects(toShelve.values(), previous.getLookupStrategy());
             }
         }
 
         // print what happened with unreferenced jobs
         logItems(listener, "Disabled items", disabled);
         logItems(listener, "Removed items", removed);
+        if (removedJobAction != RemovedJobAction.IGNORE) {
+            logItems(listener, "Items kept because an older version did not store their folder", ambiguous);
+        }
 
-        updateGeneratedJobMap(seedJob, stepJobs, unreferenced, previousStrategy);
+        updateGeneratedJobMap(seedJob, stepJobs, unreferenced, previous);
     }
 
     private void updateGeneratedJobMap(
             Job seedJob,
             Set<GeneratedJob> createdOrUpdatedJobs,
             Set<GeneratedJob> removedJobs,
-            LookupStrategy removedJobsStrategy)
+            GeneratedJobsBuildAction previous)
             throws IOException {
         DescriptorImpl descriptor = Jenkins.get().getDescriptorByType(DescriptorImpl.class);
         boolean descriptorMutated = false;
@@ -723,10 +745,16 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
         }
 
         for (GeneratedJob removedJob : removedJobs) {
-            Item removedItem = removedJobsStrategy.getItem(seedJob, removedJob.getJobName(), Item.class);
-            if (removedItem != null) {
-                generatedJobMap.remove(removedItem.getFullName());
-                descriptorMutated = true;
+            Set<LookupStrategy> strategies = previous.getPossibleLookupStrategies();
+            for (LookupStrategy strategy : strategies) {
+                String fullName = jobName(seedJob).apply(removedJob, strategy);
+                SeedReference reference = generatedJobMap.get(fullName);
+                // One of the candidates can belong to another seed job.
+                if (reference != null
+                        && (strategies.size() == 1 || seedJob.getFullName().equals(reference.getSeedJobName()))) {
+                    generatedJobMap.remove(fullName);
+                    descriptorMutated = true;
+                }
             }
         }
 
@@ -744,6 +772,7 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
         Set<GeneratedView> existing = Sets.intersection(generatedViews, freshViews);
         Set<GeneratedView> unreferenced =
                 unreferenced(previous, getFullNames(action, viewName(seedJob)), viewName(seedJob));
+        Set<GeneratedView> ambiguous = ambiguous(previous, unreferenced, viewName(seedJob));
         Set<GeneratedView> removed = new HashSet<>();
 
         logItems(listener, "Added views", added);
@@ -752,10 +781,9 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
 
         // Delete views
         if (removedViewAction == RemovedViewAction.DELETE) {
-            for (GeneratedView unreferencedView : unreferenced) {
+            for (GeneratedView unreferencedView : Sets.difference(unreferenced, ambiguous)) {
                 String viewName = unreferencedView.getName();
-                ItemGroup parent =
-                        previous.getLookupStrategy(getLookupStrategy()).getParent(seedJob, viewName);
+                ItemGroup parent = previous.getLookupStrategy().getParent(seedJob, viewName);
                 if (parent instanceof ViewGroup) {
                     View view = ((ViewGroup) parent).getView(FilenameUtils.getName(viewName));
                     if (view != null) {
@@ -772,6 +800,9 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
         }
 
         logItems(listener, "Removed views", removed);
+        if (removedViewAction == RemovedViewAction.DELETE) {
+            logItems(listener, "Views kept because an older version did not store their folder", ambiguous);
+        }
     }
 
     private void updateGeneratedConfigFiles(

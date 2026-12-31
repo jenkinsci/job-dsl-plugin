@@ -20,11 +20,8 @@ public abstract class GeneratedPathsRunAction<T> extends GeneratedObjectsRunActi
         this.singleLookupStrategy = true;
     }
 
-    /**
-     * Returns the lookup strategy for all paths, or the given one if the build didn't store enough information.
-     */
-    public LookupStrategy getLookupStrategy(LookupStrategy fallback) {
-        return singleLookupStrategy ? lookupStrategy : fallback;
+    public LookupStrategy getLookupStrategy() {
+        return lookupStrategy;
     }
 
     /**
