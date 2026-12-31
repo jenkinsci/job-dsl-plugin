@@ -1,6 +1,7 @@
 package javaposse.jobdsl.plugin
 
 import com.cloudbees.hudson.plugins.folder.Folder
+import hudson.model.AllView
 import hudson.model.FreeStyleProject
 import javaposse.jobdsl.plugin.actions.GeneratedJobsBuildAction
 import javaposse.jobdsl.plugin.actions.GeneratedViewsBuildAction
@@ -68,6 +69,23 @@ class DryRunSpec extends Specification {
         !build.getAction(GeneratedViewsBuildAction)
         descriptor.generatedJobMap.isEmpty()
         descriptor.templateJobMap.isEmpty()
+    }
+
+    def 'a dry run with ignoreExisting reports only missing views'() {
+        given:
+        rule.jenkins.addView(new AllView('existing'))
+        def seed = rule.createFreeStyleProject('seed')
+        seed.buildersList.add(new ExecuteDslScripts(scriptText: '''
+            listView('existing')
+            listView('missing')
+        ''', ignoreExisting: true, dryRun: true))
+
+        when:
+        def build = rule.buildAndAssertSuccess(seed)
+
+        then:
+        rule.assertLogNotContains('Would replace view existing', build)
+        rule.assertLogContains('Would create view missing', build)
     }
 
     def 'a dry run preserves the last real build for removal and template tracking'() {

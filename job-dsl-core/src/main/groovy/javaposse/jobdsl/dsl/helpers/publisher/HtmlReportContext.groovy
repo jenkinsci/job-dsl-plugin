@@ -14,7 +14,9 @@ class HtmlReportContext extends AbstractContext {
     }
 
     /**
-     * Adds a report to publish. Can be called multiple times to add publish reports.
+     * Adds a report to publish. Call once per report.
+     * Specify a non-empty directory path relative to the workspace. Use a dedicated directory for the report
+     * and its assets. Using {@code '.'} for the workspace root can archive unrelated files.
      */
     void report(String reportDir, @DslContext(HtmlReportTargetContext) Closure closure = null) {
         Preconditions.checkNotNullOrEmpty(reportDir, 'Report directory for html publisher is required')

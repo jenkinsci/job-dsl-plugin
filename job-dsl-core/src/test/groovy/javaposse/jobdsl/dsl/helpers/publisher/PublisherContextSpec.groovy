@@ -3980,6 +3980,31 @@ class PublisherContextSpec extends Specification {
         2 * jobManagement.requireMinimumPluginVersion('plot', '1.10')
     }
 
+    def 'plotBuildData preserves zero as either y-axis limit'(Double lower, Double upper) {
+        given:
+        jobManagement.isMinimumPluginVersionInstalled('plot', '1.10') >> true
+
+        when:
+        context.plotBuildData {
+            plot('metrics', 'metrics.csv') {
+                yAxisMinimum(lower)
+                yAxisMaximum(upper)
+                propertiesFile('data.prop')
+            }
+        }
+
+        then:
+        with(context.publisherNodes[0].plots.'hudson.plugins.plot.Plot'[0]) {
+            yaxisMinimum[0].value() == lower
+            yaxisMaximum[0].value() == upper
+        }
+
+        where:
+        lower   | upper
+        0.0d    | 100.0d
+        -100.0d | 0.0d
+    }
+
     def 'call plotPlugin with all chart styles'() {
         when:
         context.plotBuildData {

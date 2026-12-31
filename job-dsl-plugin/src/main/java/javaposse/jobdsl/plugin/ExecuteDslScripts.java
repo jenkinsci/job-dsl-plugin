@@ -636,7 +636,8 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
                 previous == null ? getLookupStrategy() : previous.getLookupStrategy(getLookupStrategy());
         Set<GeneratedJob> generatedJobs = extractGeneratedObjects(seedJob, GeneratedJobsAction.class);
         Set<GeneratedJob> added = Sets.difference(freshJobs, generatedJobs);
-        Set<GeneratedJob> existing = Sets.intersection(generatedJobs, freshJobs);
+        // GeneratedJob equality ignores the template. Keep the current build's instances.
+        Set<GeneratedJob> existing = Sets.intersection(freshJobs, generatedJobs);
         Set<GeneratedJob> unreferenced =
                 unreferenced(previous, getFullNames(action, jobName(seedJob)), jobName(seedJob));
         Set<GeneratedJob> removed = new HashSet<>();

@@ -999,6 +999,18 @@ class JenkinsJobManagementSpec extends Specification {
         jenkinsRule.jenkins.getView('foo').class == ListView
     }
 
+    def 'ignoreExisting preserves a view when the requested type changes'() {
+        given:
+        AllView original = new AllView('foo')
+        jenkinsRule.jenkins.addView(original)
+
+        when:
+        jobManagement.createOrUpdateView('foo', '<hudson.model.ListView/>', true)
+
+        then:
+        jenkinsRule.jenkins.getView('foo').is(original)
+    }
+
     def isMinimumPluginVersionInstalled() {
         when:
         boolean result = jobManagement.isMinimumPluginVersionInstalled('script-security', '0.1')

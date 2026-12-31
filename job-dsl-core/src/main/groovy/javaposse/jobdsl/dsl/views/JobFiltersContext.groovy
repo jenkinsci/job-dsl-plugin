@@ -33,7 +33,7 @@ class JobFiltersContext extends AbstractExtensibleContext {
         filterNodes << new NodeBuilder().'hudson.views.JobStatusFilter' {
             includeExcludeTypeString(statusesFilter.matchType.value)
             Status.values().each { status ->
-                "${status.name().toLowerCase()}"(statusesFilter.status.contains(status))
+                "${status.name().toLowerCase(Locale.ROOT)}"(statusesFilter.status.contains(status))
             }
         }
     }
