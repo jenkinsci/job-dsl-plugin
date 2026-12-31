@@ -144,6 +144,52 @@ class DryRunSpec extends Specification {
         descriptor.templateJobMap.isEmpty()
     }
 
+    def 'a dry run does not report removals when only the spelling of a path changes to #prefix'() {
+        given:
+        Folder folder = rule.jenkins.createProject(Folder, 'team')
+        FreeStyleProject seed = folder.createProject(FreeStyleProject, 'seed')
+        def step = new ExecuteDslScripts(
+                scriptText: "job('app')\nlistView('apps')",
+                lookupStrategy: LookupStrategy.SEED_JOB,
+                removedJobAction: RemovedJobAction.DELETE,
+                removedViewAction: RemovedViewAction.DELETE
+        )
+        seed.buildersList.add(step)
+        rule.buildAndAssertSuccess(seed)
+
+        when:
+        step.dryRun = true
+        step.scriptText = "job('${prefix}/app')\nlistView('${prefix}/apps')"
+        def preview = rule.buildAndAssertSuccess(seed)
+
+        then:
+        rule.assertLogContains("Would update view ${prefix}/apps", preview)
+        rule.assertLogNotContains('Would delete', preview)
+
+        where:
+        prefix << ['/team', '//team', '/TEAM', '/team/', '../team']
+    }
+
+    def 'a dry run reports the removal of a view when the case of its own name changes'() {
+        given:
+        FreeStyleProject seed = rule.createFreeStyleProject('seed')
+        def step = new ExecuteDslScripts(
+                scriptText: "listView('apps')",
+                removedViewAction: RemovedViewAction.DELETE
+        )
+        seed.buildersList.add(step)
+        rule.buildAndAssertSuccess(seed)
+
+        when:
+        step.dryRun = true
+        step.scriptText = "listView('APPS')"
+        def preview = rule.buildAndAssertSuccess(seed)
+
+        then:
+        rule.assertLogContains('Would create view APPS', preview)
+        rule.assertLogContains('Would delete view apps', preview)
+    }
+
     def 'a dry run still fails on invalid templates and missing folders'() {
         given:
         def seed = rule.createFreeStyleProject('seed')

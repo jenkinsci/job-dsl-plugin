@@ -10,16 +10,13 @@ import org.apache.commons.io.FilenameUtils
 
 import static javaposse.jobdsl.plugin.LookupStrategy.JENKINS_ROOT
 
-class GeneratedViewsBuildAction extends GeneratedObjectsRunAction<GeneratedView> {
+class GeneratedViewsBuildAction extends GeneratedPathsRunAction<GeneratedView> {
     @SuppressWarnings('UnnecessaryTransientModifier')
     @Deprecated
     private transient Set<GeneratedView> modifiedViews
 
-    protected final LookupStrategy lookupStrategy
-
     GeneratedViewsBuildAction(Collection<GeneratedView> modifiedViews, LookupStrategy lookupStrategy) {
-        super(modifiedViews)
-        this.lookupStrategy = lookupStrategy
+        super(modifiedViews, lookupStrategy)
     }
 
     Iterable<View> getViews() {
@@ -40,6 +37,16 @@ class GeneratedViewsBuildAction extends GeneratedObjectsRunAction<GeneratedView>
     @Override
     Collection<? extends Action> getProjectActions() {
         Collections.singleton(new GeneratedViewsAction(owner.parent))
+    }
+
+    @Override
+    protected String getPath(GeneratedView object) {
+        object.name
+    }
+
+    @Override
+    protected GeneratedView withPath(GeneratedView object, String path) {
+        new GeneratedView(path)
     }
 
     @SuppressWarnings(['UnusedPrivateMethod', 'GroovyUnusedDeclaration'])

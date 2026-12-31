@@ -20,6 +20,7 @@ import hudson.model.Queue
 import hudson.model.Run
 import hudson.model.User
 import hudson.model.View
+import hudson.model.ViewGroup
 import hudson.slaves.DumbSlave
 import javaposse.jobdsl.dsl.GeneratedJob
 import javaposse.jobdsl.dsl.GeneratedView
@@ -667,6 +668,51 @@ folder('folder-a/folder-b') {
         then:
         jenkinsRule.jenkins.getItemByFullName('folder/nestedFolder/different-job') instanceof FreeStyleProject
         jenkinsRule.jenkins.getItemByFullName('folder/nestedFolder/some-job') == null
+    }
+
+    def 'removed job action #action keeps a job when only the spelling of its name changes from #before to #after'() {
+        setup:
+        Folder folder = jenkinsRule.jenkins.createProject(Folder, 'folder')
+        FreeStyleProject seed = folder.createProject(FreeStyleProject, 'seed')
+
+        when:
+        ExecuteDslScripts builder1 = new ExecuteDslScripts("job('${before}')")
+        builder1.removedJobAction = action
+        builder1.lookupStrategy = lookupStrategy
+        runBuild(seed, builder1)
+        FreeStyleProject job = jenkinsRule.jenkins.getItemByFullName('folder/test-job', FreeStyleProject)
+        jenkinsRule.buildAndAssertSuccess(job)
+
+        and:
+        ExecuteDslScripts builder2 = new ExecuteDslScripts("job('${after}')")
+        builder2.removedJobAction = action
+        builder2.lookupStrategy = lookupStrategy
+        FreeStyleBuild build = runBuild(seed, builder2)
+
+        then:
+        jenkinsRule.jenkins.getItemByFullName('folder/test-job', FreeStyleProject).is(job)
+        job.lastBuild.number == 1
+        !job.disabled
+        !build.log.contains('Unreferenced items')
+        jenkinsRule.jenkins.getDescriptorByType(DescriptorImpl).generatedJobMap['folder/test-job']
+
+        where:
+        action                   | lookupStrategy              | before              | after
+        RemovedJobAction.DELETE  | LookupStrategy.JENKINS_ROOT | 'folder/test-job'   | '/folder/test-job'
+        RemovedJobAction.DELETE  | LookupStrategy.JENKINS_ROOT | '/folder/test-job'  | 'folder/test-job'
+        RemovedJobAction.DELETE  | LookupStrategy.SEED_JOB     | 'test-job'          | '/folder/test-job'
+        RemovedJobAction.DISABLE | LookupStrategy.SEED_JOB     | 'test-job'          | '/folder/test-job'
+        RemovedJobAction.IGNORE  | LookupStrategy.SEED_JOB     | 'test-job'          | '/folder/test-job'
+        RemovedJobAction.DELETE  | LookupStrategy.JENKINS_ROOT | '/folder/test-job'  | '//folder/test-job'
+        RemovedJobAction.DELETE  | LookupStrategy.JENKINS_ROOT | '//folder/test-job' | '/folder/test-job'
+        RemovedJobAction.DELETE  | LookupStrategy.SEED_JOB     | 'test-job'          | '//folder/test-job'
+        RemovedJobAction.DISABLE | LookupStrategy.JENKINS_ROOT | '/folder/test-job'  | '//folder/test-job'
+        RemovedJobAction.IGNORE  | LookupStrategy.JENKINS_ROOT | '/folder/test-job'  | '//folder/test-job'
+        RemovedJobAction.DELETE  | LookupStrategy.JENKINS_ROOT | '/folder/test-job'  | '/FOLDER/Test-Job'
+        RemovedJobAction.DELETE  | LookupStrategy.JENKINS_ROOT | '/folder/test-job'  | '/folder//test-job'
+        RemovedJobAction.DELETE  | LookupStrategy.JENKINS_ROOT | '/folder/test-job'  | '/folder/./test-job'
+        RemovedJobAction.DELETE  | LookupStrategy.JENKINS_ROOT | '/folder/test-job'  | '/folder/../folder/test-job'
+        RemovedJobAction.DELETE  | LookupStrategy.SEED_JOB     | 'test-job'          | '../folder/test-job'
     }
 
     def 'only use last build to calculate items to be deleted'() {
@@ -1466,6 +1512,63 @@ folder('folder-a/folder-b') {
         then:
         folder.getView('different-view') instanceof ListView
         folder.getView('test-view') == null
+    }
+
+    def 'removed view action keeps a view when only the spelling of its path changes from #before to #after'() {
+        setup:
+        Folder folder = jenkinsRule.jenkins.createProject(Folder, 'folder')
+        FreeStyleProject job = folder.createProject(FreeStyleProject, 'seed')
+        ViewGroup viewGroup = parent ? folder : jenkinsRule.jenkins
+
+        when:
+        ExecuteDslScripts builder1 = new ExecuteDslScripts("listView('${before}')")
+        builder1.removedViewAction = RemovedViewAction.DELETE
+        builder1.lookupStrategy = lookupStrategy
+        runBuild(job, builder1)
+        View view = viewGroup.getView('test-view')
+
+        and:
+        ExecuteDslScripts builder2 = new ExecuteDslScripts("listView('${after}')")
+        builder2.removedViewAction = RemovedViewAction.DELETE
+        builder2.lookupStrategy = lookupStrategy
+        FreeStyleBuild build = runBuild(job, builder2)
+
+        then:
+        view instanceof ListView
+        viewGroup.getView('test-view').is(view)
+        !build.log.contains('Unreferenced views')
+
+        where:
+        lookupStrategy              | parent   | before               | after
+        LookupStrategy.SEED_JOB     | 'folder' | 'test-view'          | '/folder/test-view'
+        LookupStrategy.SEED_JOB     | 'folder' | 'test-view'          | '../folder/test-view'
+        LookupStrategy.JENKINS_ROOT | 'folder' | '/folder/test-view'  | '//folder/test-view'
+        LookupStrategy.JENKINS_ROOT | 'folder' | '//folder/test-view' | '/folder/test-view'
+        LookupStrategy.JENKINS_ROOT | 'folder' | '/folder/test-view'  | '/FOLDER/test-view'
+        LookupStrategy.SEED_JOB     | 'folder' | 'test-view'          | '/FOLDER/test-view'
+        LookupStrategy.JENKINS_ROOT | 'folder' | '/folder/test-view'  | '/folder//test-view'
+        LookupStrategy.JENKINS_ROOT | 'folder' | '/folder/test-view'  | '/folder/./test-view'
+        LookupStrategy.JENKINS_ROOT | ''       | '/test-view'         | '//test-view'
+    }
+
+    def 'removed view action deletes a view when the case of its own name changes'() {
+        setup:
+        Folder folder = jenkinsRule.jenkins.createProject(Folder, 'folder')
+        FreeStyleProject job = folder.createProject(FreeStyleProject, 'seed')
+
+        when:
+        ExecuteDslScripts builder1 = new ExecuteDslScripts('listView("/folder/apps")')
+        builder1.removedViewAction = RemovedViewAction.DELETE
+        runBuild(job, builder1)
+
+        and:
+        ExecuteDslScripts builder2 = new ExecuteDslScripts('listView("/FOLDER/APPS")')
+        builder2.removedViewAction = RemovedViewAction.DELETE
+        runBuild(job, builder2)
+
+        then:
+        folder.getView('apps') == null
+        folder.getView('APPS') instanceof ListView
     }
 
     def createFolder() {

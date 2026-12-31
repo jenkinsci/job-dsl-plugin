@@ -48,6 +48,10 @@ public abstract class GeneratedObjectsRunAction<T> implements RunAction2, Simple
         return snapshot == null ? null : new TreeSet<>(snapshot);
     }
 
+    synchronized void setModifiedObjects(Collection<T> modifiedObjects) {
+        this.modifiedObjects = new LinkedHashSet<>(modifiedObjects);
+    }
+
     public synchronized void addModifiedObjects(Collection<T> modifiedObjects) {
         if (this.modifiedObjects == null) {
             throw new IllegalStateException(

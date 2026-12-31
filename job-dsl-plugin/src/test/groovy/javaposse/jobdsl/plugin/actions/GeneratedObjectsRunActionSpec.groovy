@@ -7,6 +7,9 @@ import javaposse.jobdsl.dsl.GeneratedJob
 import javaposse.jobdsl.plugin.LookupStrategy
 import spock.lang.Specification
 
+import static javaposse.jobdsl.plugin.LookupStrategy.JENKINS_ROOT
+import static javaposse.jobdsl.plugin.LookupStrategy.SEED_JOB
+
 class GeneratedObjectsRunActionSpec extends Specification {
     def 'a run save sees a stable set when the next DSL step adds jobs'() {
         given:
@@ -37,5 +40,28 @@ class GeneratedObjectsRunActionSpec extends Specification {
 
         cleanup:
         writer.close()
+    }
+
+    def 'saved paths of steps with #first and #second can be looked up with a single strategy'() {
+        given:
+        def jobs = [new GeneratedJob('template', 'one'), new GeneratedJob(null, '/two')]
+        def action = new GeneratedJobsBuildAction(jobs, first)
+        action.addModifiedObjects([new GeneratedJob(null, 'three')], second)
+
+        when:
+        def saved = Run.XSTREAM2.fromXML(Run.XSTREAM2.toXML(action)) as GeneratedJobsBuildAction
+
+        then:
+        saved.modifiedObjects*.jobName as Set == names as Set
+        saved.modifiedObjects*.templateName.findAll() == ['template']
+        saved.possibleLookupStrategies == [strategy] as Set
+        saved.lookupStrategy == strategy
+
+        where:
+        first        | second       || strategy     | names
+        JENKINS_ROOT | JENKINS_ROOT || JENKINS_ROOT | ['one', '/two', 'three']
+        JENKINS_ROOT | SEED_JOB     || SEED_JOB     | ['/one', '/two', 'three']
+        SEED_JOB     | JENKINS_ROOT || SEED_JOB     | ['one', '/two', '/three']
+        SEED_JOB     | SEED_JOB     || SEED_JOB     | ['one', '/two', 'three']
     }
 }
