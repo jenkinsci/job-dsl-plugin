@@ -305,7 +305,8 @@ Options:
 * `scriptText`: optional, specifies an inline Job DSL script
 * `ignoreMissingFiles`: optional, defaults to `false`, set to `true` to ignore missing files or empty wildcards in
                         `targets`
-* `ignoreExisting`: optional, defaults to `false`, set to `true` to not update existing jobs and views
+* `ignoreExisting` defaults to `false`. Set it to `true` to create only missing jobs and views. For example, if
+  `listView('team')` targets an existing view of a different type, Jenkins keeps the original view.
 * `dryRun` defaults to `false`. Set it to `true` to preview changes in the build log without applying them or replacing
   the last list of generated items. The scripts and plugin extensions still run. Use the `DRY_RUN` script variable
   to guard side effects such as calls to external services.

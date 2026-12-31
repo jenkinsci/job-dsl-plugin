@@ -210,8 +210,6 @@ public class JenkinsJobManagement extends AbstractJobManagement {
         String viewBaseName = FilenameUtils.getName(path);
         Jenkins.checkGoodName(viewBaseName);
         try {
-            InputStream inputStream = new ByteArrayInputStream(config.getBytes(UTF_8));
-
             ItemGroup parent = lookupStrategy.getParent(project, path);
             if (dryRun != null && parent == null && dryRun.hasParent(path)) {
                 dryRun.report("create view", path);
@@ -220,6 +218,11 @@ public class JenkinsJobManagement extends AbstractJobManagement {
             if (parent instanceof ViewGroup) {
                 ViewGroup parentGroup = (ViewGroup) parent;
                 View view = parentGroup.getView(viewBaseName);
+                if (view != null && ignoreExisting) {
+                    return;
+                }
+
+                InputStream inputStream = new ByteArrayInputStream(config.getBytes(UTF_8));
                 boolean replace = view != null && viewTypeChanged(view, inputStream);
                 if (replace && dryRun == null) {
                     parentGroup.deleteView(view);
@@ -236,14 +239,12 @@ public class JenkinsJobManagement extends AbstractJobManagement {
                         throw new DslException(format(
                                 Messages.CreateView_UnsupportedParent(), parent.getFullName(), parent.getClass()));
                     }
-                } else if (!ignoreExisting) {
-                    if (dryRun != null) {
-                        view.checkPermission(View.CONFIGURE);
-                        dryRun.report("update view", path);
-                    } else {
-                        inputStream.reset();
-                        view.updateByXml(new StreamSource(inputStream));
-                    }
+                } else if (dryRun != null) {
+                    view.checkPermission(View.CONFIGURE);
+                    dryRun.report("update view", path);
+                } else {
+                    inputStream.reset();
+                    view.updateByXml(new StreamSource(inputStream));
                 }
             } else if (parent == null) {
                 throw new DslException(format(Messages.CreateView_UnknownParent(), path));
