@@ -36,23 +36,16 @@ class FileJobManagement extends MockJobManagement {
     @Override
     boolean createOrUpdateConfig(Item item, boolean ignoreExisting) throws NameNotProvidedException {
         String jobName = item.name
-        String config = item.xml
-
         validateNameArg(jobName)
 
-        File file = new File(root, jobName + ext)
-        file.parentFile.mkdirs()
-        file.write(config)
-        true
+        writeConfig(jobName, ignoreExisting) { item.xml }
     }
 
     @Override
     void createOrUpdateView(String viewName, String config, boolean ignoreExisting) {
         validateUpdateArgs(viewName, config)
 
-        File file = new File(root, viewName + ext)
-        file.parentFile.mkdirs()
-        file.write(config)
+        writeConfig(viewName, ignoreExisting) { config }
     }
 
     InputStream streamFileInWorkspace(String filePath) {
@@ -62,5 +55,16 @@ class FileJobManagement extends MockJobManagement {
     @Override
     String readFileInWorkspace(String filePath) {
         new File(root, filePath).text
+    }
+
+    private boolean writeConfig(String name, boolean ignoreExisting, Closure<String> config) {
+        File file = new File(root, name + ext)
+        if (ignoreExisting && file.isFile()) {
+            return false
+        }
+
+        file.parentFile.mkdirs()
+        file.write(config.call())
+        true
     }
 }
