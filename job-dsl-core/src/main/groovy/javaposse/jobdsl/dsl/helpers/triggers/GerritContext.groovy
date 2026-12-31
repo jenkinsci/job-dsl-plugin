@@ -115,7 +115,7 @@ class GerritContext implements Context {
     static class GerritSpec {
         GerritSpec(String raw) {
             int idx = raw.indexOf(':')
-            String prefix = (idx == -1) ? '' : raw[0..(idx - 1)].toUpperCase()
+            String prefix = (idx == -1) ? '' : raw[0..(idx - 1)].toUpperCase(Locale.ROOT)
             if (availableTypes.contains(prefix)) {
                 type = prefix
                 pattern = raw[(idx + 1)..-1]
