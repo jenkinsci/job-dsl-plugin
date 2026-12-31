@@ -17,12 +17,8 @@ class Run {
 
     @SuppressWarnings('NoDef')
     static void main(String[] args) throws Exception {
-        boolean scriptClasspath
-        String[] files = args
-        if (files.length > 0 && files[0] == '-j') {
-            files = files[1..-1]
-            scriptClasspath = true
-        }
+        boolean scriptClasspath = args.length > 0 && args[0] == '-j'
+        String[] files = scriptClasspath ? args.drop(1) : args
 
         if (files.length == 0) {
             LOG.severe('Script name is required')
