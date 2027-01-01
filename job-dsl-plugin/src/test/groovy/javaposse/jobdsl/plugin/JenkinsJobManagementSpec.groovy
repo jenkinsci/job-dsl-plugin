@@ -999,6 +999,25 @@ class JenkinsJobManagementSpec extends Specification {
         jenkinsRule.jenkins.getView('foo').class == ListView
     }
 
+    def 'createOrUpdateView replaces the only view when its type changes'() {
+        setup:
+        Folder folder = jenkinsRule.jenkins.createProject(Folder, 'folder')
+
+        expect: 'new Jenkins instances and new folders only have the default view'
+        jenkinsRule.jenkins.views*.class == [AllView]
+        folder.views*.class == [AllView]
+
+        when:
+        jobManagement.createOrUpdateView('All', '<hudson.model.ListView/>', false)
+        jobManagement.createOrUpdateView('/folder/All', '<hudson.model.ListView/>', false)
+
+        then:
+        jenkinsRule.jenkins.views*.class == [ListView]
+        jenkinsRule.jenkins.primaryView.viewName == 'All'
+        folder.views*.class == [ListView]
+        folder.primaryView.viewName == 'All'
+    }
+
     def 'ignoreExisting preserves a view when the requested type changes'() {
         given:
         AllView original = new AllView('foo')
