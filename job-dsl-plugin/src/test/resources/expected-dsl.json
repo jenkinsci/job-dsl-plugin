@@ -248,7 +248,7 @@
               ],
               "generated": true,
               "contextClass": "hudson.triggers.SCMTrigger",
-              "html": "<div>\n  Configure Jenkins to poll changes in SCM.\n\n  <p>\n    Note that this is going to be an expensive operation for CVS, as every\n    polling requires Jenkins to scan the entire workspace and verify it with the\n    server. Consider setting up a \"push\" trigger to avoid this overhead, as\n    described in\n    <a href=\"https://www.jenkins.io/redirect/scm-change-trigger\">\n      this document\n    </a>\n  </p>\n</div>",
+              "html": "<div>\n  Configure Jenkins to poll changes in SCM.\n\n  <p>\n    Note that this is going to be an expensive operation for CVS, as every\n    polling requires Jenkins to scan the entire workspace and verify it with the\n    server. Consider setting up a \"push\" trigger to avoid this overhead, as\n    described in\n    <a href=\"https://www.jenkins.io/redirect/scm-change-trigger\">\n      this document\n    </a>\n  </p>\n\n  <p>\n    The schedule is evaluated in the time zone of the Jenkins controller by\n    default. To use a different time zone, specify it on the first line of the\n    schedule field using\n    <code>TZ=</code>\n    followed by a time zone ID, for example:\n  </p>\n  <pre>\nTZ=Europe/London\nH/15 * * * *\n</pre>\n  <p>\n    See the help for the \"Build periodically\" trigger for the full schedule\n    syntax and the list of supported time zone IDs.\n  </p>\n</div>",
               "firstSentenceCommentText": "Configure Jenkins to poll changes in SCM."
             }
           ]

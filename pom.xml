@@ -34,8 +34,10 @@
     <changelist>999999-SNAPSHOT</changelist>
     <gitHubRepo>jenkinsci/job-dsl-plugin</gitHubRepo>
     <!-- https://www.jenkins.io/doc/developer/plugin-development/choosing-jenkins-baseline/ -->
-    <jenkins.baseline>2.479</jenkins.baseline>
-    <jenkins.version>${jenkins.baseline}.3</jenkins.version>
+    <jenkins.baseline>2.592</jenkins.baseline>
+    <jenkins.version>2.597-rc39177.38e4b_94b_9752</jenkins.version>
+    <!-- Jenkins 2.580 needs Java 21. The aggregator and job-dsl-core aren't plugins, so Maven HPI doesn't set this for them. -->
+    <maven.compiler.release>21</maven.compiler.release>
     <!-- TODO fix violations -->
     <spotbugs.threshold>High</spotbugs.threshold>
     <spotless.check.skip>false</spotless.check.skip>
