@@ -224,9 +224,6 @@ public class JenkinsJobManagement extends AbstractJobManagement {
 
                 InputStream inputStream = new ByteArrayInputStream(config.getBytes(UTF_8));
                 boolean replace = view != null && viewTypeChanged(view, inputStream);
-                if (replace && dryRun == null) {
-                    parentGroup.deleteView(view);
-                }
                 if (view == null || replace) {
                     if (parent instanceof ModifiableViewGroup group) {
                         group.checkPermission(View.CREATE);
@@ -234,6 +231,10 @@ public class JenkinsJobManagement extends AbstractJobManagement {
                             dryRun.report(replace ? "replace view" : "create view", path);
                         } else {
                             group.addView(createViewFromXML(viewBaseName, inputStream));
+                            if (replace) {
+                                // add the new view first, Jenkins does not allow to delete the last view
+                                group.deleteView(view);
+                            }
                         }
                     } else {
                         throw new DslException(format(
