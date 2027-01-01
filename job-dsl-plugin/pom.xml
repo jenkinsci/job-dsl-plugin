@@ -128,7 +128,7 @@
     <dependency>
       <groupId>org.jenkins-ci.plugins</groupId>
       <artifactId>jobConfigHistory</artifactId>
-      <version>1356.ve360da_6c523a_</version>
+      <version>1380.v762185b_9a_793</version>
       <scope>test</scope>
     </dependency>
     <dependency>
