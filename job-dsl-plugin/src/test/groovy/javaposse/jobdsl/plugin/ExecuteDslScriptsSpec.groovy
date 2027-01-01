@@ -906,6 +906,23 @@ folder('folder-a/folder-b') {
         action.seedJob == seed
     }
 
+    def 'existing jobs are ignored when their template does not exist anymore'() {
+        given:
+        FreeStyleProject seed = jenkinsRule.createFreeStyleProject('seed')
+        FreeStyleProject template = jenkinsRule.createFreeStyleProject('template')
+        ExecuteDslScripts builder = new ExecuteDslScripts("job('generated') { using('template') }")
+        runBuild(seed, builder)
+        template.delete()
+
+        when:
+        builder.ignoreExisting = true
+        FreeStyleBuild build = runBuild(seed, builder)
+
+        then:
+        build.result == SUCCESS
+        jenkinsRule.instance.getItem('generated')
+    }
+
     def "SeedJobAction is removed from ignored jobs"() {
         setup:
         FreeStyleProject seedJob = jenkinsRule.createFreeStyleProject('seed')

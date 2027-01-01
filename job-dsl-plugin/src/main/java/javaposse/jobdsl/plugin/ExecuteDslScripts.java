@@ -426,7 +426,8 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
                         run.getParent(),
                         listener,
                         new HashSet<>(
-                                run.getAction(GeneratedJobsBuildAction.class).getModifiedObjects()));
+                                run.getAction(GeneratedJobsBuildAction.class).getModifiedObjects()),
+                        freshJobs);
                 updateGeneratedJobs(
                         run.getParent(), listener, freshJobs, run.getAction(GeneratedJobsBuildAction.class));
                 updateGeneratedViews(run.getParent(), listener, run.getAction(GeneratedViewsBuildAction.class));
@@ -582,7 +583,8 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
     /**
      * Uses generatedJobs as existing data, so call before updating generatedJobs.
      */
-    private Set<String> updateTemplates(Job seedJob, TaskListener listener, Set<GeneratedJob> freshJobs)
+    private Set<String> updateTemplates(
+            Job seedJob, TaskListener listener, Set<GeneratedJob> freshJobs, Set<GeneratedJob> stepJobs)
             throws IOException {
         Set<String> freshTemplates = getTemplates(freshJobs);
         Set<String> existingTemplates = getTemplates(extractGeneratedObjects(seedJob, GeneratedJobsAction.class));
@@ -610,14 +612,18 @@ public class ExecuteDslScripts extends Builder implements SimpleBuildStep {
             }
         }
 
-        // Ensure we have a reference
-        for (String templateName : freshTemplates) {
+        // Ensure we have a reference. Other steps can have another lookup strategy and have added their own templates.
+        for (String templateName : getTemplates(stepJobs)) {
             Collection<SeedReference> seedJobReferences =
                     descriptor.getTemplateJobMap().get(templateName);
             Collection<SeedReference> matching =
                     Collections2.filter(seedJobReferences, new SeedNamePredicate(seedJobName));
 
             AbstractItem templateProject = getLookupStrategy().getItem(seedJob, templateName, AbstractItem.class);
+            if (templateProject == null) {
+                // The template isn't needed when existing jobs are ignored.
+                continue;
+            }
             final String digest = Util.getDigestOf(
                     new FileInputStream(templateProject.getConfigFile().getFile()));
 
